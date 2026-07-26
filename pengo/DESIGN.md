@@ -12,18 +12,24 @@ needed to build the first playable version.
 
 ## 1. Tech stack & project layout
 
-- **Stack:** Vite + TypeScript, rendering via HTML5 Canvas 2D. No UI
-  framework — the HUD, joystick, and buttons are DOM/CSS elements layered
-  over the canvas; the game world itself is drawn on canvas.
-- **No backend.** Fully static SPA, deployable to any static host (GitHub
-  Pages, Netlify, etc.).
+- **Stack:** Vite + TypeScript, rendering via HTML5 Canvas 2D.
+- **"No UI framework" clarified:** this means no React/Vue/Svelte/Angular
+  *and* no component library on top of one (MUI, Chakra, Ant Design, etc.).
+  The HUD, joystick, and buttons are plain DOM elements styled with plain
+  CSS, wired up with vanilla TypeScript/DOM APIs — no virtual DOM, no
+  component framework, no CSS-in-JS library. The game world itself is drawn
+  on canvas. This keeps the dependency footprint tiny (Vite + TypeScript
+  only) and easy for future games in this repo to copy without adopting a
+  framework opinion.
+- **No backend.** Fully static SPA — plain HTML/CSS/JS/image/audio assets
+  after build — deployable to any static host.
 - **Repo layout** (this repo hosts multiple arcade games):
   ```
   /                       repo root
     README.md             index of games in this repo
     LICENSE
     /pengo/
-      README.md            how to play + how to run this game
+      README.md            how to play, how to run, how to deploy this game
       CONTRIBUTING.md       dev workflow for this game
       DESIGN.md             this document
       package.json
@@ -33,13 +39,16 @@ needed to build the first playable version.
       src/
         main.ts
         engine/            game loop, state machine
-        maze/              maze generation & tile model
+        maze/              fixed maze data model + loader (see §3.7)
         entities/           Pengo, Sno-Bee, Blob, Egg, Ice/Diamond blocks
         input/              keyboard + virtual joystick/button handling
-        audio/              Web Audio synth effects
+        audio/              audio loading/playback (placeholder + real files)
         ui/                 HUD, title/pause/game-over overlays, intermissions
         persistence/        localStorage high scores
       public/
+        maps/              one JSON file per round, the 13×15 tile matrix
+        sprites/           8-bit sprite sheets (PNG) + animation metadata
+        audio/             compressed sound files (see §6)
   ```
 - Future games added to this repo would follow the same
   `/<game-name>/{README,CONTRIBUTING,package.json,src}` pattern; the root
@@ -47,18 +56,27 @@ needed to build the first playable version.
 
 ## 2. Target platform & layout
 
-- **Primary target:** iPad, Safari, landscape orientation, touch input.
+- **Primary target:** iPad, Safari, touch input.
 - **Secondary target:** Desktop browser with keyboard (arrow keys / WASD to
   move, Space to push/crush) — for development convenience, not the primary
   UX.
-- **Orientation:** Landscape only. If the viewport is taller than it is wide
-  (portrait), the game pauses and shows a full-screen "Please rotate your
-  iPad to landscape" prompt with a rotate icon, resuming automatically once
-  landscape is detected.
-- **Layout:** Fixed arcade-style aspect ratio (4:3-ish play field, similar to
-  the original's vertical-feeling grid but placed in a landscape frame with
-  the maze centered and HUD/controls around it). Canvas scales via CSS to
-  fit the viewport while preserving aspect ratio (letterboxed if needed).
+- **Orientation: pending your decision.** The original arcade cabinet ran
+  portrait, and the 13×15 maze grid (see §3.1) is itself taller than it is
+  wide, which fits a portrait screen closely. Landscape keeps the joystick
+  and button fully off the play field (in the side margins) at the cost of
+  pillarboxing the maze smaller and requiring a rotate-prompt, since iPads
+  rest in portrait by default. See the wireframe comparison delivered
+  alongside this document for both layouts side by side — **please pick
+  one before implementation starts**; §5 and the control layout below
+  assume whichever is chosen.
+  - If **landscape** is chosen: viewport taller than wide (portrait) shows
+    a full-screen "please rotate to landscape" prompt with a rotate icon,
+    resuming automatically once landscape is detected.
+  - If **portrait** is chosen: no rotate-prompt is needed; the control
+    strip sits below the maze instead of beside it.
+- **Layout:** Fixed arcade-style aspect ratio play field. Canvas scales via
+  CSS to fit the viewport while preserving aspect ratio (letterboxed if
+  needed).
 - **On-screen controls (touch):**
   - Bottom-left: a virtual analog joystick (a base circle + draggable
     thumbstick). Because the game grid only needs 4-directional input, the
@@ -73,24 +91,35 @@ needed to build the first playable version.
 ## 3. Core mechanics
 
 ### 3.1 Grid & movement
-- The maze is a fixed-size tile grid (e.g. 15 columns × 11 rows of playable
-  tiles, bordered by an indestructible outer wall — matching the original's
-  proportions).
+- The maze is a fixed **13 columns × 15 rows** tile grid, bordered by an
+  indestructible outer wall, matching the original arcade's field size.
+  Pengo's start tile is `(7, 7)` with `(0, 0)` at the top-left corner, for
+  every round (this is baked into the per-round map data — see §3.7).
 - Pengo moves one tile at a time in 4 directions, animated as a smooth
   slide between tiles (not instant teleport) at a constant speed. Only one
   directional input is honored at a time (last pressed / joystick
   direction wins).
 - Diagonal movement is not possible (matches original).
 
-### 3.2 Ice blocks & action button
-- Holding/pressing the action button while facing a block:
+### 3.2 Ice blocks, diamond blocks & the action button
+- Every block tile (ice or diamond) reacts to the action button the same
+  way for the **sliding** half of the rule, but differently for the
+  **crushing** half — this is the key distinction, and it's what makes the
+  diamond bonus in §3.3 achievable:
   - If the tile beyond the block (in the facing direction) is **empty**,
     the block **slides** away from Pengo until it hits a wall, another
-    block, an egg block, or an enemy, then stops. It slides at a fast but
-    visible speed (a few tiles per second) so collisions are readable.
-  - If the tile beyond the block is **occupied** (wall, block, or the
-    block is against the maze border), the block is **crushed instead**
-    (destroyed in place) rather than sliding.
+    block, an egg block, or an enemy, then stops. This applies to **both
+    ice and diamond blocks** — diamonds are perfectly free to be pushed
+    around the maze, they just can't be destroyed (next bullet). It slides
+    at a fast but visible speed (a few tiles per second) so collisions are
+    readable.
+  - If the tile beyond the block is **occupied** (wall, another block, the
+    maze border):
+    - An **ice block** is **crushed instead** (destroyed in place).
+    - A **diamond block** simply **does not move and is not destroyed** —
+      pressing the action button against an immovable diamond has no
+      effect at all. Diamonds cannot be crushed, only relocated by sliding
+      them into open space.
   - If the space directly in front of Pengo is empty (no block), pressing
     the button does nothing (per the original, the button only acts on a
     block directly ahead).
@@ -105,27 +134,29 @@ needed to build the first playable version.
   crushing them with a block or simply walking into them.
 
 ### 3.3 Diamond blocks & bonus line
-- Each round places exactly 3 indestructible diamond blocks in the maze.
-  They cannot be crushed or slid — the action button has no effect on
-  them, and they never move once placed.
-- To keep the bonus achievable through player skill (not just luck of
-  generation), the maze generator places the 3 diamonds **one straight
-  line-slot apart with ice blocks filling the gaps between/around them**
-  (never already fully aligned with an open line at round start). The
-  player must slide those intervening ice blocks out of the row/column
-  (crushing or sliding them elsewhere) so that all 3 diamonds end up
-  contiguous in one straight line with no ice or wall gaps between them.
-- The game checks for line formation every time an ice block adjacent to
-  the diamonds' row/column is removed. When the 3 diamonds are contiguous
-  in a straight line for the first time in the round, the bonus fires
-  once:
+- Each round's map places exactly 3 diamond blocks (see §3.7 — positions
+  come from the fixed per-round map data, not a generator). As established
+  in §3.2, the player **can slide diamonds around like ice blocks, but
+  never crush or otherwise destroy them** — this is what "cannot be
+  crushed" in the source material means, and it's also the mechanism that
+  makes the line bonus a player skill, not a fixed map property: maps are
+  authored with the 3 diamonds *not* already in a line, so the player must
+  maneuver them into alignment by pushing.
+- Whenever the 3 diamonds become contiguous in one straight row or column
+  (no ice, wall, or gap between them) for the first time in the round, a
+  bonus fires once:
   - **10,000 points** if none of the 3 diamonds are adjacent to the outer
     wall.
   - **5,000 points** if at least one is adjacent to the outer wall.
   - All currently active Sno-Bees/Blobs are stunned for a few seconds.
-- The bonus can fire at most once per round (matching the original);
-  forming the line again afterward has no additional scoring effect but
-  still stuns enemies, which remains useful defensively.
+- The scoring bonus can fire at most once per round (matching the
+  original); re-forming the line later in the round has no further
+  scoring effect but still triggers the enemy stun, which remains useful
+  defensively.
+- Since Sno-Bees/Blobs can crush *ice* (never diamonds) to chase Pengo,
+  they can incidentally help or hinder line formation by clearing/blocking
+  tiles adjacent to a diamond, but they never move the diamonds
+  themselves.
 
 ### 3.4 Sno-Bees, eggs, and destruction
 - Each round starts with some ice blocks marked as **egg blocks** (flash
@@ -181,18 +212,38 @@ needed to build the first playable version.
   player's score crosses a fixed threshold (e.g. 20,000 points) — one-time
   per game.
 
-### 3.7 Rounds & difficulty scaling
-- 16 total rounds. Each round's maze is **procedurally generated** (random
-  wall/ice layout within constraints: guaranteed reachability, a fixed
-  budget of ice blocks vs. open floor, 3 diamond placements, a set number
-  of egg blocks).
+### 3.7 Rounds & maze data (fixed maps, not procedural)
+- **Changed from the original plan:** 16 rounds, each using a **fixed,
+  hand-authored maze** instead of a procedural generator. A 13×15 grid with
+  only a handful of tile types (wall border, floor, ice, egg-bearing ice,
+  diamond, Pengo's start) is small enough to author and eyeball directly,
+  and it sidesteps the need to build and verify a reachability-checking
+  generator — simpler and more predictable to build and test.
+- **Data format:** one JSON file per round at `public/maps/round-01.json`
+  … `round-16.json`, each a 13×15 matrix of tile codes plus metadata
+  (Pengo start — always `(7, 7)` — diamond positions, egg positions, which
+  eggs hatch immediately vs. stay latent). A short loader in `src/maze/`
+  reads the matrix into the runtime tile model; no generation or
+  solvability validation step is needed since every map is authored
+  (and can be visually/manually verified) up front.
+- **Where the map content comes from:** I don't have a verified, exact
+  tile-for-tile record of Sega's 16 original ROM layouts to reproduce
+  byte-perfect, so I'd author 16 original-in-spirit layouts (following the
+  13×15 size, border wall, start position, and general density/diamond
+  placement conventions described in this doc) rather than claim an exact
+  reproduction. If you have (or want to hand-produce) the real matrices —
+  in CSV, JSON, or any format — I can write the loader against that format
+  instead and swap them in directly; that'd give an authentically accurate
+  set rather than my approximation. **Let me know which you'd prefer.**
 - Rounds are grouped into **difficulty tiers** (e.g. rounds 1–4, 5–8, 9–12,
-  13–16). Each tier increases: number of simultaneous Sno-Bees, Sno-Bee
-  base speed, and how aggressively they crush ice to chase Pengo. Round 16
-  is the final round; after clearing it, the game shows a "loop complete"
-  celebration and restarts the round cycle at round 1's difficulty tier
-  progression continuing to scale slightly further indefinitely (endless
-  mode) rather than hard-stopping, since arcade Pengo repeats indefinitely.
+  13–16). Each tier's maps increase ice/egg density somewhat and each
+  tier's *behavior config* increases: number of simultaneous Sno-Bees,
+  Sno-Bee base speed, and how aggressively they crush ice to chase Pengo.
+  Round 16 is the final round; after clearing it, the game shows a "loop
+  complete" celebration and restarts the round cycle from round 1's maps
+  with the difficulty tier continuing to scale slightly further
+  indefinitely (endless mode) rather than hard-stopping, since arcade Pengo
+  repeats indefinitely.
 - **Intermissions:** after every second round (i.e. after rounds 2, 4, 6…),
   a short placeholder intermission animation plays (a simple canvas
   animation — e.g. Pengo and a Sno-Bee character doing a short scripted
@@ -213,7 +264,8 @@ needed to build the first playable version.
 
 1. **Title screen:** Game title, "Tap to Play", high-score table (top 5,
    from localStorage), brief control hint.
-2. **Rotate prompt:** overlays everything if in portrait orientation.
+2. **Rotate prompt:** only applies if landscape is the chosen orientation
+   (§2) — overlays everything while the device is held the "wrong" way.
 3. **Gameplay screen:** canvas maze + HUD (score, lives, round number,
    round timer) + joystick/button overlay.
 4. **Pause overlay:** Resume / Restart Round / Mute Toggle / Quit to Title.
@@ -225,17 +277,55 @@ needed to build the first playable version.
 
 ## 6. Visual & audio style
 
-- **Visual:** flat-color geometric/vector shapes drawn on canvas (no image
-  assets) — e.g. Pengo as a rounded blue/white penguin shape, Sno-Bees as
-  yellow/black rounded bee shapes, ice blocks as light-blue rounded
-  squares, diamond blocks as white blocks with a diamond glyph, walls as
-  dark blue beveled tiles — evoking the original's palette without needing
-  external art files.
-- **Audio:** synthesized via Web Audio `OscillatorNode`/`GainNode` (no
-  audio files) for: move-step tick, block push, block crush, enemy
-  destroyed, egg hatch, wall-stun vibrate, diamond bonus jingle, life-lost
-  sound, round-clear jingle, game-over jingle. A mute toggle is available
-  in the pause overlay and persisted to localStorage.
+### 6.1 Visual — animated 8-bit sprites
+- **Changed from the original plan:** instead of flat vector shapes, all
+  characters and interactive tiles are **animated pixel-art sprites** in an
+  8-bit arcade style — Pengo, Sno-Bees, eggs (idle → crack → hatch), ice
+  blocks (idle → crush-shatter), diamond blocks (idle → slide), and the
+  wall-vibrate/stun effect.
+- **Format:** hand-authored pixel-art sprite sheets as PNG files (indexed,
+  small palette, nearest-neighbor scaling — no blur — to keep the 8-bit
+  look crisp at any canvas zoom level), one sheet per entity, with a
+  matching JSON metadata file describing frame rects, frame durations, and
+  named animation clips (e.g. `pengo.png` + `pengo.json` with clips like
+  `walk-down`, `walk-up`, `push`, `idle`). A small sprite-sheet
+  loader/animator in `src/entities/` steps through frames on a timer and
+  draws via `drawImage` with `image-rendering: pixelated` set on the
+  canvas.
+- Base tile size: 16×16px source art (matching classic 8-bit sprite scale),
+  scaled up by an integer factor to fit the rendered tile size, keeping
+  hard pixel edges.
+- These sprite sheets are original pixel art created for this project
+  (not extracted from the real ROM's graphics), styled to evoke the
+  original's look and palette without copying its actual asset files.
+
+### 6.2 Audio
+- **Copyright note — important:** the original arcade's sound effects and
+  music are © SEGA and still under copyright; the YouTube video you linked
+  is someone else's recording of that copyrighted audio. I won't extract,
+  transcribe, or closely recreate audio from that source — reproducing a
+  distinctive copyrighted composition/sound design, even redrawn "by ear,"
+  is still a copyright concern, and I have no license to use SEGA's audio.
+- **Approach:** the game ships with **original placeholder audio files**
+  — either silent/near-silent stub files or simple original chiptune-style
+  effects I compose myself (not modeled on the specific SEGA recordings) —
+  under clearly-named files you can freely replace with audio you have the
+  rights to use (including the original ROM's audio, if you separately own
+  a license/legal copy that permits your use of it).
+- **Format:** compressed, browser-standard audio rather than raw `.wav`.
+  Specifically **MP3** (`.mp3`) — universally supported including Safari/
+  iPadOS, unlike Ogg Vorbis which Safari does not support. Files are small
+  (short SFX, a few KB to low tens of KB each) so compression is mostly
+  about using a standard, broadly-compatible container rather than saving
+  bytes.
+- **Placeholder file list** (`public/audio/`, `.mp3`, referenced by a
+  constant map in `src/audio/` so swapping files needs no code changes):
+  `background.mp3`, `move_step.mp3`, `push_block.mp3`, `crush_block.mp3`,
+  `enemy_destroyed.mp3`, `egg_hatch.mp3`, `wall_stun.mp3`,
+  `diamond_bonus.mp3`, `life_lost.mp3`, `round_clear.mp3`, `game_over.mp3`,
+  `extra_life.mp3`.
+- A mute toggle is available in the pause overlay and persisted to
+  localStorage.
 
 ## 7. Persistence
 
@@ -243,27 +333,62 @@ needed to build the first playable version.
   + round reached + date), read on title screen, written on game over.
 - Mute preference also persisted.
 
-## 8. Non-goals (explicitly out of scope for v1)
+## 8. Deployment (documented in `pengo/README.md`)
+
+The build output (`vite build`) is a plain static bundle, so any static
+host works. The README will include step-by-step deploy instructions for:
+
+1. **GitHub Pages** — build via a GitHub Actions workflow (or local `vite
+   build` + `gh-pages` branch push), served from `artsa/arcade-games`'s
+   Pages settings, base-path configured for the `/pengo/` subpath.
+2. **Cloudflare Pages** — connect the repo, build command `npm run
+   build`, output directory `dist`, free tier.
+3. **UpCloud** — via Managed Object Storage's static-website feature
+   (upload `dist/`, set `index.html` as the index document). Note:
+   **UpCloud does not have a permanent free tier for this** — Object
+   Storage is billed from the start (their static-hosting docs quote
+   roughly €5/month for a small bucket); worth documenting anyway since
+   you named it, but flagging the cost expectation up front.
+4. **A genuinely free European provider — Codeberg Pages.** I looked for a
+   purely-European-owned host with an actual permanent (not trial-credit)
+   free tier for static/SPA sites. Most European PaaS/CDN options I found
+   (UpCloud, Clever Cloud, Scaleway, Bunny.net) are inexpensive but
+   paid-from-day-one, not free-forever. **Codeberg Pages** is the
+   exception: Codeberg is a German non-profit (Codeberg e.V., Berlin),
+   donation-funded, and Codeberg Pages hosts static sites (including SPAs
+   — anything that's just HTML/CSS/JS) straight from a git repo for free,
+   the same way GitHub Pages does. I'll document deploying `dist/` there
+   as the 4th target.
+   - Sources: [UpCloud static hosting](https://upcloud.com/solutions/object-storage-static-hosting/), [Codeberg Pages docs](https://docs.codeberg.org/codeberg-pages/), [Bunny.net review](https://www.bitdoze.com/bunny-net-review/), [Clever Cloud free tier discussion](https://www.clever.cloud/blog/company/2015/04/14/why-isnt-t-there-a-free-tier-in-clever-cloud/).
+
+## 9. Non-goals (explicitly out of scope for v1)
 
 - Multiplayer / two-player mode.
-- Authentic reproduction of the original's exact 16 fixed maze layouts
-  (we procedurally generate instead).
+- Verified byte-for-byte reproduction of the original's exact 16 ROM maze
+  layouts (see §3.7 — we author 16 original-in-spirit fixed maps unless
+  you supply real matrix data).
 - Exact frame-perfect timing/scoring parity with the original arcade ROM.
+- Reproducing the original's actual copyrighted audio (see §6.2).
 - Full 6 unique hand-animated intermission cartoons (we use a small set of
   simple placeholder animations instead).
 
-## 9. Open implementation risks / things to validate during build
+## 10. Open implementation risks / things to validate during build
 
 - Touch joystick responsiveness and snapping feel on real iPad Safari
   (will test via the dev server; iPad hardware testing not available in
   this environment, so behavior will be validated via desktop browser
   touch emulation and pointer-event logic review).
-- Maze generator must guarantee solvability (no fully sealed-off enemy or
-  softlock states) — will include a validation pass (flood-fill
-  reachability check) when generating each round.
+- Authoring 16 fixed maps by hand takes some care to keep every round
+  fully reachable and winnable — each map gets a manual reachability
+  eyeball-check (and ideally a quick flood-fill sanity script run once
+  during authoring, even though there's no runtime generator to validate).
 - Balancing difficulty tiers across 16+ endless rounds will be approximate
   and tunable via a small config table rather than exhaustively
   playtested.
+- Producing 8-bit pixel-art sprite sheets and their frame metadata by hand
+  for every entity/animation is more asset-authoring work than flat vector
+  shapes — will scope an initial pass covering the required animation
+  states in §6.1 and iterate.
 
 ---
 
