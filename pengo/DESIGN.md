@@ -44,11 +44,12 @@ needed to build the first playable version.
         input/              keyboard + virtual joystick/button handling
         audio/              audio loading/playback (placeholder + real files)
         ui/                 HUD, title/pause/game-over overlays, intermissions
-        persistence/        localStorage high scores
+        persistence/        ports (interfaces) + localStorage adapters (§7)
       public/
         maps/              one JSON file per round, the 13×15 tile matrix
         sprites/           8-bit sprite sheets (PNG) + animation metadata
         audio/             compressed sound files (see §6)
+        manifest.webmanifest   standalone "game mode" (see §2.1)
   ```
 - Future games added to this repo would follow the same
   `/<game-name>/{README,CONTRIBUTING,package.json,src}` pattern; the root
@@ -60,24 +61,17 @@ needed to build the first playable version.
 - **Secondary target:** Desktop browser with keyboard (arrow keys / WASD to
   move, Space to push/crush) — for development convenience, not the primary
   UX.
-- **Orientation: pending your decision.** The original arcade cabinet ran
-  portrait, and the 13×15 maze grid (see §3.1) is itself taller than it is
-  wide, which fits a portrait screen closely. Landscape keeps the joystick
-  and button fully off the play field (in the side margins) at the cost of
-  pillarboxing the maze smaller and requiring a rotate-prompt, since iPads
-  rest in portrait by default. See the wireframe comparison delivered
-  alongside this document for both layouts side by side — **please pick
-  one before implementation starts**; §5 and the control layout below
-  assume whichever is chosen.
-  - If **landscape** is chosen: viewport taller than wide (portrait) shows
-    a full-screen "please rotate to landscape" prompt with a rotate icon,
-    resuming automatically once landscape is detected.
-  - If **portrait** is chosen: no rotate-prompt is needed; the control
-    strip sits below the maze instead of beside it.
+- **Orientation: Portrait (decided).** Matches the original cabinet, and
+  the 13×15 maze grid (§3.1) is itself taller than it is wide, so it fills
+  a portrait screen with no letterboxing. No rotate-prompt is needed —
+  portrait is an iPad's resting orientation. The maze occupies the upper
+  portion of the screen; the HUD sits above it; the joystick/button
+  control strip sits in its own band below it (see the portrait wireframe
+  delivered earlier).
 - **Layout:** Fixed arcade-style aspect ratio play field. Canvas scales via
-  CSS to fit the viewport while preserving aspect ratio (letterboxed if
-  needed).
-- **On-screen controls (touch):**
+  CSS to fit the viewport while preserving aspect ratio (letterboxed
+  top/bottom only if the device's aspect ratio is unusually wide/narrow).
+- **On-screen controls (touch), in the bottom control band:**
   - Bottom-left: a virtual analog joystick (a base circle + draggable
     thumbstick). Because the game grid only needs 4-directional input, the
     joystick's drag vector is snapped to the dominant of up/down/left/right
@@ -88,13 +82,44 @@ needed to build the first playable version.
   - Controls are implemented with pointer events (`pointerdown/move/up`),
     so they work with touch, mouse, and Pencil alike.
 
+### 2.1 "Game mode" — hiding the browser chrome
+
+iOS/iPadOS Safari has no dedicated "kiosk mode" API, but two real
+mechanisms combine to get as close as the web platform allows:
+
+- **Standalone home-screen app (the actual "game mode"):** a Web App
+  Manifest (`display: "standalone"`) plus the `apple-mobile-web-app-capable`
+  meta tag lets the player use Safari's share sheet → **Add to Home
+  Screen**. Launching from that icon afterward opens with **zero** browser
+  UI — no tab bar, no address bar, no Safari chrome at all, indistinguishable
+  from a native app. This is a one-time action by the player; we can't
+  trigger "Add to Home Screen" programmatically (no web API for that), so
+  the title screen shows a one-time dismissible hint prompting it when the
+  page detects it is *not* already running standalone
+  (`navigator.standalone` on iOS / `matchMedia('(display-mode: standalone)')`).
+- **Fullscreen API fallback:** for players who just open the URL in a
+  regular Safari tab without installing it, calling
+  `element.requestFullscreen()` on the game container (from a user
+  gesture, e.g. the "Tap to Play" button) hides Safari's toolbar for that
+  session. Unprefixed `requestFullscreen` has been supported on iPadOS
+  Safari since Safari 16.4, so no vendor-prefix fallback is needed for
+  current iPads.
+- Both are wired up; standalone mode is preferred when present, fullscreen
+  is the automatic fallback otherwise.
+
 ## 3. Core mechanics
 
 ### 3.1 Grid & movement
-- The maze is a fixed **13 columns × 15 rows** tile grid, bordered by an
-  indestructible outer wall, matching the original arcade's field size.
-  Pengo's start tile is `(7, 7)` with `(0, 0)` at the top-left corner, for
-  every round (this is baked into the per-round map data — see §3.7).
+- The maze is a fixed **13 columns × 15 rows grid of playable interior
+  tiles**. The indestructible outer wall is **not part of that 13×15
+  area** — it's an additional fixed border the engine always renders one
+  tile deep around whatever the map file defines, so the actual field
+  (interior + wall) is 15×17 tiles. Map files therefore only ever describe
+  the 13×15 interior (ice, floor, egg, diamond, start position); the wall
+  ring is implicit and identical for every round.
+- Pengo's start tile is `(7, 7)` within that 13×15 interior, with `(0, 0)`
+  at its top-left corner, for every round (baked into the per-round map
+  data — see §3.7).
 - Pengo moves one tile at a time in 4 directions, animated as a smooth
   slide between tiles (not instant teleport) at a constant speed. Only one
   directional input is honored at a time (last pressed / joystick
@@ -164,16 +189,27 @@ needed to build the first playable version.
   into active Sno-Bees; the rest remain latent.
 - Destroying a Sno-Bee:
   - Crush it with a sliding ice block (block must hit the tile it occupies).
-  - Crush an egg block before it hatches (destroys the egg outright).
-  - Stun it against a vibrating wall, then walk into it (or crush it) to
-    destroy it.
+  - Crush an egg block before it hatches (destroys the egg outright) — 500
+    points.
+  - Stun it against a vibrating wall, then either crush it with a block
+    (multi-kill table below applies) or simply walk into it while it's
+    stunned — 100 points.
   - Running into a **non-stunned** Sno-Bee/Blob costs Pengo a life instead.
 - When an active Sno-Bee is destroyed, one latent egg (if any remain)
   hatches to replace it after a short delay, keeping enemy pressure
   roughly constant until eggs run out.
-- Crushing multiple Sno-Bees with a single sliding block (if they're lined
-  up) awards an escalating bonus (e.g. 400/800/1600/3200 for 1/2/3/4 in one
-  hit, matching the original's doubling bonus pattern).
+- **Multi-kill table** — crushing multiple Sno-Bees with a single sliding
+  block (when they're lined up) scores exponentially rather than linearly:
+
+  | Sno-Bees crushed in one hit | Points |
+  |---|---|
+  | 1 | 400 |
+  | 2 | 1,600 |
+  | 3 | 3,200 |
+  | 4+ | 6,400 (doubling continues if ever reachable) |
+
+  This table lives as a small array/lookup in `src/engine/` (indexed by
+  kill count), not inline logic, so the values are easy to retune later.
 - Sno-Bee AI: wander/patrol the maze; occasionally attempt to path toward
   Pengo; can crush ice blocks adjacent to them to clear a path (limited
   rate, so the board doesn't get destroyed instantly).
@@ -206,35 +242,36 @@ needed to build the first playable version.
   **under 60 seconds**, they get a time bonus based on time remaining
   (e.g. proportional, up to a cap), matching the original's speed-bonus
   incentive.
-- Score sources: crushing enemies (with multi-kill bonus), crushing eggs,
-  diamond-line bonus, round-clear time bonus.
+- Score sources recap: crushing Sno-Bees (multi-kill table, §3.4), walking
+  over a stunned Sno-Bee (100 pts, §3.4), crushing an egg (500 pts, §3.4),
+  the diamond-line bonus (5,000/10,000 pts, §3.3), and the round-clear time
+  bonus above.
 - **Extra life bonus:** one extra life is awarded the first time the
   player's score crosses a fixed threshold (e.g. 20,000 points) — one-time
   per game.
 
 ### 3.7 Rounds & maze data (fixed maps, not procedural)
 - **Changed from the original plan:** 16 rounds, each using a **fixed,
-  hand-authored maze** instead of a procedural generator. A 13×15 grid with
-  only a handful of tile types (wall border, floor, ice, egg-bearing ice,
-  diamond, Pengo's start) is small enough to author and eyeball directly,
-  and it sidesteps the need to build and verify a reachability-checking
-  generator — simpler and more predictable to build and test.
+  hand-authored maze** instead of a procedural generator. A 13×15 grid of
+  interior tiles with only a handful of tile types (floor, ice,
+  egg-bearing ice, diamond, Pengo's start) is small enough to author and
+  eyeball directly, and it sidesteps the need to build and verify a
+  reachability-checking generator — simpler and more predictable to build
+  and test. The wall border itself is never part of the data (§3.1) — it's
+  drawn by the engine around whatever the 13×15 matrix contains.
 - **Data format:** one JSON file per round at `public/maps/round-01.json`
-  … `round-16.json`, each a 13×15 matrix of tile codes plus metadata
-  (Pengo start — always `(7, 7)` — diamond positions, egg positions, which
-  eggs hatch immediately vs. stay latent). A short loader in `src/maze/`
-  reads the matrix into the runtime tile model; no generation or
-  solvability validation step is needed since every map is authored
-  (and can be visually/manually verified) up front.
-- **Where the map content comes from:** I don't have a verified, exact
-  tile-for-tile record of Sega's 16 original ROM layouts to reproduce
-  byte-perfect, so I'd author 16 original-in-spirit layouts (following the
-  13×15 size, border wall, start position, and general density/diamond
-  placement conventions described in this doc) rather than claim an exact
-  reproduction. If you have (or want to hand-produce) the real matrices —
-  in CSV, JSON, or any format — I can write the loader against that format
-  instead and swap them in directly; that'd give an authentically accurate
-  set rather than my approximation. **Let me know which you'd prefer.**
+  … `round-16.json`, each a 13×15 matrix of interior tile codes plus
+  metadata (Pengo start — always `(7, 7)` — diamond positions, egg
+  positions, which eggs hatch immediately vs. stay latent). A short loader
+  in `src/maze/` reads the matrix into the runtime tile model; no
+  generation or solvability validation step is needed since every map is
+  authored (and can be visually/manually verified) up front.
+- **Initial content:** I'll author an initial set of 16 playable maps now
+  (13×15 interior, start at (7,7), 3 diamonds placed off-line per §3.3,
+  a scaled egg count per difficulty tier) as a first draft. You'll edit
+  these to taste afterward — the JSON format is simple enough to hand-edit
+  directly, and nothing else in the codebase needs to change when the map
+  content changes.
 - Rounds are grouped into **difficulty tiers** (e.g. rounds 1–4, 5–8, 9–12,
   13–16). Each tier's maps increase ice/egg density somewhat and each
   tier's *behavior config* increases: number of simultaneous Sno-Bees,
@@ -262,17 +299,18 @@ needed to build the first playable version.
 
 ## 5. Game flow / screens
 
-1. **Title screen:** Game title, "Tap to Play", high-score table (top 5,
-   from localStorage), brief control hint.
-2. **Rotate prompt:** only applies if landscape is the chosen orientation
-   (§2) — overlays everything while the device is held the "wrong" way.
-3. **Gameplay screen:** canvas maze + HUD (score, lives, round number,
-   round timer) + joystick/button overlay.
-4. **Pause overlay:** Resume / Restart Round / Mute Toggle / Quit to Title.
-5. **Intermission screen:** short animation, auto-advances to next round.
-6. **Round-clear banner:** shows round score breakdown (kills, eggs, time
+1. **Title screen:** Game title, "Tap to Play" (this tap also triggers the
+   Fullscreen API request per §2.1), high-score table (top 5, from
+   persistence port), brief control hint, and — if not already running as
+   a standalone home-screen app — a one-time dismissible "Add to Home
+   Screen for full-screen play" hint.
+2. **Gameplay screen:** canvas maze + HUD (score, lives, round number,
+   round timer) above it + joystick/button control band below it.
+3. **Pause overlay:** Resume / Restart Round / Mute Toggle / Quit to Title.
+4. **Intermission screen:** short animation, auto-advances to next round.
+5. **Round-clear banner:** shows round score breakdown (kills, eggs, time
    bonus, diamond bonus) briefly before next round/intermission.
-7. **Game over screen:** final score, updated high-score table, "Play
+6. **Game over screen:** final score, updated high-score table, "Play
    Again" button back to title/gameplay.
 
 ## 6. Visual & audio style
@@ -327,11 +365,39 @@ needed to build the first playable version.
 - A mute toggle is available in the pause overlay and persisted to
   localStorage.
 
-## 7. Persistence
+## 7. Persistence — ports & adapters
 
-- `localStorage` key storing top 5 high scores (name optional / just score
-  + round reached + date), read on title screen, written on game over.
-- Mute preference also persisted.
+To keep a future move to a REST backend (or any other store) a drop-in
+swap rather than a rewrite, score persistence is built as a **port
+(interface) + adapter** pair, not a direct `localStorage` call scattered
+through the UI/game code:
+
+- **Port** — `src/persistence/scoreRepository.ts` defines the abstraction
+  the rest of the app depends on, independent of storage mechanism:
+  ```ts
+  interface ScoreEntry { score: number; roundReached: number; achievedAt: string; }
+
+  interface ScoreRepository {
+    getTopScores(limit: number): Promise<ScoreEntry[]>;
+    submitScore(entry: ScoreEntry): Promise<void>;
+  }
+  ```
+  (Methods are `async` from day one even though the localStorage adapter
+  is synchronous under the hood — this is what lets a future network
+  adapter slot in without changing every call site.)
+- **Adapter (v1)** — `src/persistence/localStorageScoreRepository.ts`
+  implements `ScoreRepository` by reading/writing a JSON blob under a
+  single localStorage key, sorting and truncating to the top 5.
+- **Adapter (future, not built now)** — a `RestScoreRepository`
+  implementing the same interface against a backend API would be the only
+  new file needed; UI/game code that depends on `ScoreRepository` doesn't
+  change at all.
+- A tiny composition point (e.g. in `main.ts`) picks which adapter to
+  construct and injects it into the UI/game code — the rest of the
+  codebase only ever imports the `ScoreRepository` type, never
+  `localStorage` or the concrete adapter directly.
+- Same treatment for the mute preference — a small `SettingsRepository`
+  port with a `localStorage`-backed adapter, for consistency.
 
 ## 8. Deployment (documented in `pengo/README.md`)
 
