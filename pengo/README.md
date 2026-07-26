@@ -10,7 +10,7 @@ for touch play on iPad (with keyboard support for development). See
 Push and crush ice blocks to defeat every Sno-Bee on the board before they
 reach you.
 
-- **Move** — drag the on-screen joystick (bottom-left), or use arrow
+- **Move** — tap and hold the on-screen D-pad (bottom-left), or use arrow
   keys/WASD on a keyboard.
 - **Push / crush** — tap the round button (bottom-right), or press
   Space, while facing a block:
@@ -31,8 +31,13 @@ reach you.
   wall-crushing **Blobs** you'll need to avoid or destroy before the round
   ends.
 - Colliding with a Sno-Bee or Blob that **isn't stunned** costs a life.
-  Three lives per game, with a bonus extra life at 20,000 points.
-- 16 rounds, looping indefinitely with increasing difficulty.
+  Three lives per game (shown as a row of penguin icons in the HUD), with
+  a bonus extra life every 30,000 points — repeating for as long as the
+  game continues, not just once.
+- 16 rounds, looping indefinitely with increasing difficulty. Each round
+  opens with a short intro: a curtain-reveal wipe, the initial eggs
+  hatching (you can already move around at this point), then a "get
+  ready" fanfare before play begins.
 
 ### Scoring reference
 

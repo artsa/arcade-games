@@ -1,5 +1,5 @@
 import { COLS, ROWS } from "../maze/types";
-import type { GameEngine } from "../engine/GameEngine";
+import { SCORE_POPUP_LIFETIME_MS, type GameEngine } from "../engine/GameEngine";
 import { SpriteSheet } from "./SpriteSheet";
 
 export const TILE_PX = 28;
@@ -12,6 +12,8 @@ interface AnimClock {
   elapsedMs: number;
 }
 
+const EGG_BLINK_INTERVAL_MS = 140;
+
 /** Draws the maze/entities to a canvas from a GameEngine's live state.
  * Sprite sheets are loaded once up front; per-object animation clocks are
  * tracked in a WeakMap so entities themselves stay render-agnostic. */
@@ -19,6 +21,7 @@ export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly sheets: Record<SheetName, SpriteSheet>;
   private readonly clocks = new WeakMap<object, AnimClock>();
+  private globalElapsedMs = 0;
 
   private constructor(private readonly canvas: HTMLCanvasElement, sheets: Record<SheetName, SpriteSheet>) {
     const ctx = canvas.getContext("2d");
@@ -43,6 +46,7 @@ export class Renderer {
   }
 
   render(engine: GameEngine, dtMs: number): void {
+    this.globalElapsedMs += dtMs;
     const { ctx } = this;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
@@ -59,6 +63,8 @@ export class Renderer {
     this.drawSlides(engine, dtMs);
     this.drawEnemies(engine, dtMs);
     this.drawPengo(engine, dtMs);
+    this.drawDeathEffects(engine, dtMs);
+    this.drawScorePopups(engine);
   }
 
   private drawWallVibration(engine: GameEngine): void {
@@ -75,9 +81,35 @@ export class Renderer {
 
   private drawGrid(engine: GameEngine, dtMs: number): void {
     const skip = new Set(engine.activeSlides.map((s) => `${s.mover.x},${s.mover.y}`));
+    // How many rows from the top the curtain-reveal wipe has uncovered —
+    // stays at ROWS (fully revealed) outside the `curtain` state, since
+    // engine.curtainProgress is pinned to 1 everywhere else (DESIGN.md §3.8).
+    const revealedRows = Math.floor(engine.curtainProgress * ROWS);
+    const blinkEggsHidden =
+      engine.state === "hatching" && Math.floor(this.globalElapsedMs / EGG_BLINK_INTERVAL_MS) % 2 === 0;
+
     engine.grid.forEachCell((x, y, block) => {
-      if (!block || skip.has(`${x},${y}`)) return;
-      const sheetName: SheetName = block.kind === "diamond" ? "diamond" : block.egg ? "egg" : "ice";
+      if (skip.has(`${x},${y}`)) return;
+      const hiddenByCurtain = y >= revealedRows;
+
+      if (!block) {
+        // Open floor: normally nothing to draw, but the curtain hasn't
+        // lifted here yet, so show the "still ice" placeholder.
+        if (hiddenByCurtain) this.drawStaticFrame("ice", 0, x + 1, y + 1);
+        return;
+      }
+      if (hiddenByCurtain) {
+        // Ice/egg tiles already look like plain ice pre-reveal, so only
+        // diamonds need a placeholder swap.
+        this.drawStaticFrame("ice", 0, x + 1, y + 1);
+        return;
+      }
+      if (block.kind === "diamond") {
+        this.drawSprite("diamond", block, "idle", dtMs, x + 1, y + 1);
+        return;
+      }
+      if (block.egg && blinkEggsHidden) return; // blink "off" frame
+      const sheetName: SheetName = block.egg ? "egg" : "ice";
       this.drawSprite(sheetName, block, "idle", dtMs, x + 1, y + 1);
     });
   }
@@ -106,8 +138,40 @@ export class Renderer {
     this.drawSpriteAt("pengo", pengo, clip, dtMs, pengo.mover.renderX + 1, pengo.mover.renderY + 1);
   }
 
+  private drawDeathEffects(engine: GameEngine, dtMs: number): void {
+    for (const effect of engine.deathEffects) {
+      this.drawSpriteAt(effect.kind, effect, "death", dtMs, effect.x + 1, effect.y + 1);
+    }
+  }
+
+  private drawScorePopups(engine: GameEngine): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.font = "bold 11px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    for (const popup of engine.scorePopups) {
+      const t = popup.elapsedMs / SCORE_POPUP_LIFETIME_MS;
+      const rise = t * TILE_PX * 1.1;
+      const alpha = 1 - t;
+      const px = (popup.x + 1.5) * TILE_PX;
+      const py = (popup.y + 1) * TILE_PX - rise;
+      ctx.fillStyle = `rgba(12, 16, 28, ${alpha * 0.6})`;
+      ctx.fillText(popup.text, px + 1, py + 1);
+      ctx.fillStyle = `rgba(255, 207, 77, ${alpha})`;
+      ctx.fillText(popup.text, px, py);
+    }
+    ctx.restore();
+  }
+
   private drawSprite(sheetName: SheetName, key: object, clip: string, dtMs: number, tileX: number, tileY: number): void {
     this.drawSpriteAt(sheetName, key, clip, dtMs, tileX, tileY);
+  }
+
+  private drawStaticFrame(sheetName: SheetName, frameIndex: number, tileX: number, tileY: number): void {
+    const sheet = this.sheets[sheetName];
+    const { sx, sy } = sheet.frameRect(frameIndex);
+    const { frameWidth, frameHeight } = sheet.data;
+    this.ctx.drawImage(sheet.image, sx, sy, frameWidth, frameHeight, tileX * TILE_PX, tileY * TILE_PX, TILE_PX, TILE_PX);
   }
 
   private drawSpriteAt(sheetName: SheetName, key: object, clip: string, dtMs: number, tileX: number, tileY: number): void {

@@ -20,7 +20,10 @@ export const STUNNED_WALKOVER_POINTS = 100;
 export const DIAMOND_BONUS_NO_WALL = 10_000;
 export const DIAMOND_BONUS_WITH_WALL = 5_000;
 
-export const EXTRA_LIFE_SCORE_THRESHOLD = 20_000;
+/** An extra life is awarded every time cumulative score crosses another
+ * multiple of this (30,000; 60,000; 90,000; ...) — repeatable, not a
+ * one-time bonus. */
+export const EXTRA_LIFE_SCORE_INTERVAL = 30_000;
 
 export const ROUND_CLEAR_TIME_LIMIT_MS = 60_000;
 /** Max time-bonus points, scaled linearly down to 0 as time-to-clear

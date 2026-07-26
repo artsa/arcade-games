@@ -11,6 +11,8 @@ function byId<T extends HTMLElement>(id: string): T {
 }
 
 const HOME_HINT_DISMISSED_KEY = "pengo.homeHintDismissed.v1";
+const MAX_VISIBLE_LIVES = 6;
+const ROUND_INTRO_STATES = new Set<GameEngine["state"]>(["curtain", "hatching", "fanfare"]);
 
 /** Wires the DOM overlays (title/pause/round-clear/intermission/game-over)
  * and HUD to the GameEngine's state, independent of the canvas game
@@ -45,9 +47,13 @@ export class UIController {
   private readonly homeScreenHint = byId<HTMLElement>("home-screen-hint");
   private readonly dismissHomeHintBtn = byId<HTMLButtonElement>("dismiss-home-hint");
 
+  private readonly roundIntroBanner = byId<HTMLElement>("round-intro-banner");
+
   private readonly screen = byId<HTMLElement>("screen");
 
   private intermissionStop: (() => void) | null = null;
+  private homeHintEligible = false;
+  private lastRenderedLives = -1;
 
   constructor(
     private readonly engine: GameEngine,
@@ -86,7 +92,23 @@ export class UIController {
   updateHud(): void {
     this.hudScore.textContent = String(this.engine.score);
     this.hudRound.textContent = String(this.engine.round);
-    this.hudLives.textContent = String(Math.max(0, this.engine.lives));
+    this.renderLives(Math.max(0, this.engine.lives));
+  }
+
+  private renderLives(lives: number): void {
+    if (lives === this.lastRenderedLives) return;
+    this.lastRenderedLives = lives;
+
+    const visible = Math.min(lives, MAX_VISIBLE_LIVES);
+    const iconUrl = `${import.meta.env.BASE_URL}sprites/pengo.png`;
+    let html = "";
+    for (let i = 0; i < visible; i++) {
+      html += `<span class="life-icon" style="background-image:url('${iconUrl}')"></span>`;
+    }
+    if (lives > MAX_VISIBLE_LIVES) {
+      html += `<span class="life-icon-overflow">&times;${lives}</span>`;
+    }
+    this.hudLives.innerHTML = html;
   }
 
   private onStateChanged(state: GameEngine["state"]): void {
@@ -104,6 +126,15 @@ export class UIController {
       this.intermissionStop?.();
       this.intermissionStop = null;
     }
+
+    this.roundIntroBanner.hidden = !ROUND_INTRO_STATES.has(state);
+    if (ROUND_INTRO_STATES.has(state)) {
+      this.roundIntroBanner.textContent = `Round ${this.engine.round}`;
+    }
+
+    // The "add to home screen" tip is only relevant/actionable pre-game
+    // (DESIGN.md §2.1) — show it only while the title screen is up.
+    this.homeScreenHint.hidden = state !== "title" || !this.homeHintEligible;
 
     if (state === "title") void this.showTitleScores();
   }
@@ -130,7 +161,11 @@ export class UIController {
   private async maybeShowHomeScreenHint(): Promise<void> {
     if (isStandalone()) return;
     if (localStorage.getItem(HOME_HINT_DISMISSED_KEY)) return;
-    this.homeScreenHint.hidden = false;
+    this.homeHintEligible = true;
+    // Engine starts in "title" already, so re-apply visibility now that
+    // eligibility is known (the initial stateChanged fired before this
+    // resolved).
+    this.homeScreenHint.hidden = this.engine.state !== "title";
   }
 
   private wireStaticControls(): void {
@@ -158,6 +193,7 @@ export class UIController {
 
     this.dismissHomeHintBtn.addEventListener("click", () => {
       this.homeScreenHint.hidden = true;
+      this.homeHintEligible = false;
       localStorage.setItem(HOME_HINT_DISMISSED_KEY, "1");
     });
   }
