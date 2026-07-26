@@ -1,0 +1,66 @@
+{
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "clips": {
+    "walk-down": {
+      "frames": [
+        0,
+        1,
+        2,
+        1
+      ],
+      "fps": 7
+    },
+    "idle-down": {
+      "frames": [
+        1
+      ],
+      "fps": 1
+    },
+    "walk-up": {
+      "frames": [
+        3,
+        4,
+        5,
+        4
+      ],
+      "fps": 7
+    },
+    "idle-up": {
+      "frames": [
+        4
+      ],
+      "fps": 1
+    },
+    "walk-left": {
+      "frames": [
+        6,
+        7,
+        8,
+        7
+      ],
+      "fps": 7
+    },
+    "idle-left": {
+      "frames": [
+        7
+      ],
+      "fps": 1
+    },
+    "walk-right": {
+      "frames": [
+        9,
+        10,
+        11,
+        10
+      ],
+      "fps": 7
+    },
+    "idle-right": {
+      "frames": [
+        10
+      ],
+      "fps": 1
+    }
+  }
+}

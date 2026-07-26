@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Pengo</title>
+
+    <!-- "Game mode" (see DESIGN.md §2.1): standalone home-screen app, no browser chrome -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="Pengo" />
+    <meta name="theme-color" content="#0c1830" />
+    <link rel="apple-touch-icon" href="./sprites/icon-180.png" />
+    <link rel="icon" type="image/png" href="./sprites/icon-192.png" />
+
+    <meta
+      name="description"
+      content="Pengo — an ice-block-pushing arcade game, playable on iPad."
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="screen">
+        <div id="hud">
+          <div class="hud-group">
+            <span class="hud-label">Score</span>
+            <span class="hud-value" id="hud-score">0</span>
+          </div>
+          <div class="hud-group">
+            <span class="hud-label">Round</span>
+            <span class="hud-value" id="hud-round">1</span>
+          </div>
+          <div class="hud-group">
+            <span class="hud-label">Lives</span>
+            <span class="hud-value" id="hud-lives">3</span>
+          </div>
+        </div>
+
+        <div id="stage-wrap">
+          <canvas id="stage"></canvas>
+          <button id="pause-button" class="icon-button" aria-label="Pause" type="button">II</button>
+
+          <div id="overlay-title" class="overlay">
+            <h1>PENGO</h1>
+            <p>Slide ice blocks into Sno-Bees, crush their eggs, and clear the ice before time runs out.</p>
+            <table class="score-table" id="title-scores"></table>
+            <p class="tap-hint" id="tap-to-play">Tap to Play</p>
+          </div>
+
+          <div id="overlay-pause" class="overlay" hidden>
+            <h2>Paused</h2>
+            <button class="btn" id="btn-resume" type="button">Resume</button>
+            <button class="btn secondary" id="btn-restart-round" type="button">Restart Round</button>
+            <button class="btn secondary" id="btn-mute" type="button">Mute: Off</button>
+            <button class="btn secondary" id="btn-quit" type="button">Quit to Title</button>
+          </div>
+
+          <div id="overlay-round-clear" class="overlay" hidden>
+            <h2 id="round-clear-title">Round Clear!</h2>
+            <div class="round-banner" id="round-clear-breakdown"></div>
+          </div>
+
+          <div id="overlay-intermission" class="overlay" hidden>
+            <canvas id="intermission-canvas" width="240" height="160"></canvas>
+          </div>
+
+          <div id="overlay-game-over" class="overlay" hidden>
+            <h1>Game Over</h1>
+            <p id="game-over-score"></p>
+            <table class="score-table" id="game-over-scores"></table>
+            <button class="btn" id="btn-play-again" type="button">Play Again</button>
+          </div>
+
+          <div id="home-screen-hint" class="home-screen-hint" hidden>
+            <span>Tip: use Safari's Share &rarr; Add to Home Screen for full-screen play.</span>
+            <button id="dismiss-home-hint" type="button" aria-label="Dismiss">&times;</button>
+          </div>
+        </div>
+
+        <div id="controls">
+          <div class="joystick-base" id="joystick-base">
+            <div class="joystick-thumb" id="joystick-thumb"></div>
+          </div>
+          <button class="action-button" id="action-button" type="button">PUSH</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
