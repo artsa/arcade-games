@@ -1,0 +1,13 @@
+{
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "clips": {
+    "idle": {
+      "frames": [
+        0,
+        1
+      ],
+      "fps": 2
+    }
+  }
+}

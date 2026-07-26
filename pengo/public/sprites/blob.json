@@ -1,0 +1,13 @@
+{
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "clips": {
+    "move": {
+      "frames": [
+        0,
+        1
+      ],
+      "fps": 5
+    }
+  }
+}

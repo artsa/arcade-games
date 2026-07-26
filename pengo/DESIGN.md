@@ -1,6 +1,10 @@
 # Pengo — Design Document
 
-Status: **Draft for approval**
+Status: **Implemented** (v1 — see [README.md](./README.md) for how to
+play/run/deploy, [CONTRIBUTING.md](./CONTRIBUTING.md) for the dev
+workflow). This document is kept as a record of the design decisions
+behind the implementation; it may drift from the code over time —
+the code is the source of truth for exact behavior.
 
 A single-page web reimplementation of the 1982 Sega arcade game *Pengo*, built
 to be played with touch controls on an iPad (also playable on desktop with a
@@ -456,7 +460,3 @@ host works. The README will include step-by-step deploy instructions for:
   shapes — will scope an initial pass covering the required animation
   states in §6.1 and iterate.
 
----
-
-**Please review and confirm this design (or request changes) before I
-begin implementation.**
