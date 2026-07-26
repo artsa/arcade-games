@@ -3,9 +3,60 @@
 All notable changes to the Pengo game are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased] — follow-up to the initial release
+## [Unreleased] — second follow-up
 
-Changes made after the initial implementation ([PR #1](https://github.com/artsa/arcade-games/pull/1)) was approved and merged.
+Changes made after [PR #2](https://github.com/artsa/arcade-games/pull/2) was approved and merged.
+
+### Changed
+
+- **Reverted the D-pad back to a joystick.** The 4-button D-pad (added in
+  the previous round) didn't feel as good in practice as the original
+  virtual analog joystick, so it's gone — same drag-and-snap joystick as
+  the very first release.
+- **Joystick and action button are now half their previous size.** They
+  were oversized on every viewport, most visibly on a desktop browser
+  window (their `vw`-based sizing is computed against the full viewport
+  width, not the letterboxed `#screen` container they sit in, so a wide
+  desktop window made them huge) but noticeably large on iPad too. Sizing
+  intentionally stays `vw`/`vh`-based rather than switching to fixed
+  pixels — just halved.
+- **The outer wall border is now a thin fixed 8px strip** instead of a
+  full tile's width — frees up canvas space for the actual 13×15 play
+  field to render larger. The wall-vibrate flash and stun sound when
+  pushing against it are unchanged.
+- **Latent egg blocks are now genuinely invisible after the initial
+  hatch.** Previously they kept rendering with the distinct "egg" sprite
+  forever once revealed; now they render as plain ice again after the
+  `hatching` phase ends, same as the original arcade (you can't tell
+  which blocks still hold an egg once the initial blink is over).
+- **Sno-Bees are now pushed by a sliding block, not destroyed on
+  contact.** A Sno-Bee caught in a block's slide path rides along with
+  it (visibly, at the same speed) and is only squashed once the block
+  reaches its final resting tile — scoring is awarded at that moment,
+  not on first contact. Multiple Sno-Bees lined up in one push all ride
+  together and are squashed as one multi-kill. The stunned-walkover kill
+  is unchanged (same death animation, per your call to keep one visual
+  for both).
+- **Round-clear banner now waits ~1s after the board is fully settled.**
+  Once every enemy/egg condition is met *and* every in-flight death
+  animation has finished, the engine pauses briefly before showing the
+  score breakdown, instead of popping it up the instant the last kill
+  registers.
+
+### Added
+
+- **Sno-Bee proximity homing.** Within a Chebyshev distance of 2 tiles
+  (`max(|dx|, |dy|) ≤ 2`) of Pengo, a Sno-Bee always paths toward Pengo
+  regardless of the round's random chase chance, reverting to normal
+  wander/chase-probability behavior once it drifts back out past that
+  radius. Layers on top of the existing per-round chase probability
+  rather than replacing it.
+
+See [DESIGN.md](./DESIGN.md) for the full design rationale.
+
+## [0.2.0]
+
+Changes made after the initial implementation ([PR #1](https://github.com/artsa/arcade-games/pull/1)) was approved and merged — see [PR #2](https://github.com/artsa/arcade-games/pull/2).
 
 ### Changed
 

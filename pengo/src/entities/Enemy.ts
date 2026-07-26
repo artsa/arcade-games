@@ -22,6 +22,10 @@ export class Enemy {
   /** A Blob's fixed target wall side, chosen once on transformation. */
   blobTargetWall: Direction | null = null;
   blobReachedWall = false;
+  /** True while being carried along by a sliding block (DESIGN.md §3.2) —
+   * still `alive` (so the round doesn't clear mid-ride) but excluded from
+   * normal collision lookups until the block stops and it's squashed. */
+  beingCrushed = false;
 
   constructor(kind: EnemyKind, x: number, y: number, facing: Direction, stepDurationMs: number) {
     this.kind = kind;

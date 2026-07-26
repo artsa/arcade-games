@@ -70,27 +70,36 @@ needed to build the first playable version.
   a portrait screen with no letterboxing. No rotate-prompt is needed —
   portrait is an iPad's resting orientation. The HUD bar (score / round /
   lives / pause button) sits at the very top; the maze fills the full
-  width beneath it with nothing overlaid on top of the canvas; the D-pad/
-  action-button control strip sits in its own band below the maze (see
-  the portrait wireframe delivered earlier — the pause button's move into
-  the HUD bar and the joystick→D-pad change post-date that wireframe).
+  width beneath it with nothing overlaid on top of the canvas; the
+  joystick/action-button control strip sits in its own band below the
+  maze (see the portrait wireframe delivered earlier — the pause
+  button's move into the HUD bar post-dates that wireframe).
 - **Layout:** Fixed arcade-style aspect ratio play field. Canvas scales via
   CSS to fit the viewport while preserving aspect ratio (letterboxed
   top/bottom only if the device's aspect ratio is unusually wide/narrow).
 - **On-screen controls (touch), in the bottom control band:**
-  - **Changed from a virtual joystick to a 4-way D-pad** (bottom-left): four
-    separate directional buttons (up/down/left/right) arranged in a small
-    cross, each held down for as long as that direction should keep
-    moving Pengo. This replaced the original analog-joystick plan —
-    it reads more clearly at a glance, needs no drag/dead-zone logic, and
-    sits at a visibly smaller footprint than the joystick did (the
-    joystick was oversized relative to how much precision 4-directional
-    input actually needs).
+  - **Back to a virtual analog joystick** (bottom-left) — a 4-button D-pad
+    was tried and reverted; the joystick reads better in practice. The
+    drag vector still snaps to the dominant of up/down/left/right (dead
+    zone near center = no input), same as originally designed.
   - Bottom-right: one primary action button ("PUSH/CRUSH").
-  - The **pause button lives in the HUD bar, not over the canvas** (see
-    below) — this was moved off the stage so the maze can use the full
-    stage width with nothing overlaid on top of it.
-  - Controls are implemented with pointer events (`pointerdown/up/cancel`),
+  - **Both controls are sized at half their original dimensions** — they
+    were oversized on every viewport, most visibly on a desktop browser
+    window (where the joystick's `vw`-based sizing is computed against
+    the full, much-wider-than-an-iPad viewport rather than the
+    letterboxed `#screen` container it actually sits in) but noticeably
+    large on iPad too. Sizing intentionally stays `vw`/`vh`-based rather
+    than switching to fixed px (an explicit call, not an oversight — see
+    `src/style.css`'s `.joystick-base`/`.action-button` rules) — just
+    halved: joystick base `min(15vw, 17vh)` (was `min(30vw, 34vh)`),
+    action button `min(12vw, 14vh)` (was `min(24vw, 28vh)`). The control
+    band's own height shrank to match (`min-height: 12vh`, was `22vh`)
+    so it doesn't leave a lot of dead space around the now-smaller
+    controls.
+  - The **pause button lives in the HUD bar, not over the canvas** — this
+    was moved off the stage so the maze can use the full stage width
+    with nothing overlaid on top of it.
+  - Controls are implemented with pointer events (`pointerdown/move/up`),
     so they work with touch, mouse, and Pencil alike.
 
 ### 2.1 "Game mode" — hiding the browser chrome
@@ -127,11 +136,17 @@ mechanisms combine to get as close as the web platform allows:
 ### 3.1 Grid & movement
 - The maze is a fixed **13 columns × 15 rows grid of playable interior
   tiles**. The indestructible outer wall is **not part of that 13×15
-  area** — it's an additional fixed border the engine always renders one
-  tile deep around whatever the map file defines, so the actual field
-  (interior + wall) is 15×17 tiles. Map files therefore only ever describe
-  the 13×15 interior (ice, floor, egg, diamond, start position); the wall
-  ring is implicit and identical for every round.
+  area, and not sized in tile units at all** — it's a thin, fixed-pixel
+  border (`WALL_BORDER_PX = 8`, independent of tile size) the renderer
+  always draws around whatever the map file defines. It used to be a
+  full tile deep, wasting a lot of canvas space on border rather than
+  play tiles; shrinking it to a slim fixed strip means more of the
+  canvas is spent on the actual 13×15 field. Map files therefore only
+  ever describe the 13×15 interior (ice, floor, egg, diamond, start
+  position); the wall ring is implicit and identical for every round.
+  Pushing against it still visibly vibrates (a brief flash slightly
+  thicker than the border itself, so it stays legible even though the
+  border is thin) and plays a stun sound, same as before (§3.2).
 - Pengo's start tile is `(7, 7)` within that 13×15 interior, with `(0, 0)`
   at its top-left corner, for every round (baked into the per-round map
   data — see §3.7).
@@ -163,7 +178,11 @@ mechanisms combine to get as close as the web platform allows:
   - If the space directly in front of Pengo is empty (no block), pressing
     the button does nothing (per the original, the button only acts on a
     block directly ahead).
-- A sliding block that hits a Sno-Bee/Blob/egg-block destroys it (see 3.4).
+- **A sliding block that reaches a Sno-Bee/Blob's tile carries it along**
+  rather than destroying it on contact — the enemy visibly rides the
+  block until the block hits something and stops, and *only then* is it
+  squashed (see §3.4 for the full mechanic, including why this needed a
+  small collision-lookup change).
   Sliding block chains: only the single block directly adjacent to Pengo is
   affected — the "block physics" is single-cell slide/crush only, no
   multi-block chain pushing.
@@ -200,15 +219,31 @@ mechanisms combine to get as close as the web platform allows:
 
 ### 3.4 Sno-Bees, eggs, and destruction
 - Each round starts with some ice blocks marked as **egg blocks** (flash
-  briefly at round start to reveal). A subset of eggs hatch immediately
-  into active Sno-Bees; the rest remain latent.
+  briefly during the `hatching` round-start phase, §3.8, to reveal which
+  ones hold an egg). A subset of eggs hatch immediately into active
+  Sno-Bees; the rest go back to looking like ordinary ice once the blink
+  ends — **latent egg blocks are visually indistinguishable from plain
+  ice for the rest of the round** (they only ever look different during
+  that initial blink), matching the original arcade's "you can't tell
+  which blocks have eggs until they start flashing."
 - Destroying a Sno-Bee:
-  - Crush it with a sliding ice block (block must hit the tile it occupies).
+  - **Push a block into it.** Changed from an instant kill-on-contact: the
+    Sno-Bee is now **carried along by the block** (visibly riding it,
+    same slide speed) until the block reaches its final resting tile —
+    only then is it squashed. If multiple Sno-Bees are lined up in the
+    same push, all of them ride along and are squashed together at the
+    end, still scored via the multi-kill table below. Implementation-wise,
+    a carried enemy is flagged `beingCrushed` (still "alive" — so the
+    round doesn't clear mid-ride — but excluded from all collision
+    lookups until the squash resolves) and its own `Mover` is given a
+    `slideTo` matching the remaining distance/duration of the block's
+    slide, so it visually travels at the same speed the block does.
   - Crush an egg block before it hatches (destroys the egg outright) — 500
     points.
   - Stun it against a vibrating wall, then either crush it with a block
     (multi-kill table below applies) or simply walk into it while it's
-    stunned — 100 points.
+    stunned — 100 points. (Same death animation as a block-crush — a
+    deliberate simplification rather than two distinct visuals.)
   - Running into a **non-stunned** Sno-Bee/Blob costs Pengo a life instead.
 - When an active Sno-Bee is destroyed, one latent egg (if any remain)
   hatches to replace it after a short delay, keeping enemy pressure
@@ -225,18 +260,38 @@ mechanisms combine to get as close as the web platform allows:
 
   This table lives as a small array/lookup in `src/engine/` (indexed by
   kill count), not inline logic, so the values are easy to retune later.
+  Scoring for a block-crush kill is now awarded when the squash actually
+  resolves (block stops), not the instant the block first touches the
+  enemy — matching the visible moment of death.
 - Sno-Bee AI: wander/patrol the maze; occasionally attempt to path toward
-  Pengo; can crush ice blocks adjacent to them to clear a path (limited
-  rate, so the board doesn't get destroyed instantly).
+  Pengo (chance controlled by the round's difficulty tier, §3.7); can
+  crush ice blocks adjacent to them to clear a path (limited rate, so the
+  board doesn't get destroyed instantly).
+- **Proximity homing:** regardless of the difficulty tier's random chase
+  chance, a Sno-Bee **always** paths toward Pengo whenever it's within a
+  Chebyshev distance of 2 tiles (`max(|dx|, |dy|) ≤ 2` — roughly a 5×5
+  square centered on Pengo), reverting to normal tier-based
+  wander/chase-probability behavior once it drifts back out past that
+  radius. This layers on top of the existing per-tier probability rather
+  than replacing it — a Sno-Bee can still randomly decide to chase from
+  farther away; within 2 tiles it's no longer random.
 - **Round-clear condition, stated explicitly:** a round only ends once
   *every* Sno-Bee/Blob is dead **and** *every* egg has been resolved —
   either hatched-then-killed, or crushed outright before it hatched.
   Concretely: zero alive enemies, zero ice blocks still holding an
-  unhatched egg, and no hatch scheduled-but-not-yet-fired. A latent egg
-  sitting unhatched is enough to hold the round open even with zero
-  active enemies on the board — it will get its scheduled replacement
-  hatch (below) and the player must deal with what emerges, or the
-  player can pre-empt that entirely by crushing the egg block directly.
+  unhatched egg, no hatch scheduled-but-not-yet-fired, and no squash
+  scheduled-but-not-yet-resolved. A latent egg sitting unhatched is
+  enough to hold the round open even with zero active enemies on the
+  board — it will get its scheduled replacement hatch (below) and the
+  player must deal with what emerges, or the player can pre-empt that
+  entirely by crushing the egg block directly.
+- **1-second pause before the round-clear banner shows:** once every one
+  of the conditions above is satisfied *and* every death animation
+  currently playing has finished, the engine waits an additional second
+  before transitioning to the round-clear banner — so the last kill's
+  animation has a moment to land before the score breakdown interrupts
+  it, rather than the banner popping up the instant the last enemy's
+  logical death registers.
 
 ### 3.5 Blob transformation
 - A 2-minute round timer starts at round start. If the player hasn't
@@ -346,7 +401,7 @@ distinct engine states:
    latent) blinks to reveal it holds an egg, matching the original's "a
    certain number of eggs hatch... while other blocks flash to indicate
    they contain eggs." **The player can move during this phase** (per
-   your instruction) — Pengo's D-pad/keyboard input is processed
+   your instruction) — Pengo's joystick/keyboard input is processed
    normally, but the push/crush button and enemy AI are not (there's
    nothing to push into yet — the Sno-Bees that will hatch don't exist
    as entities until the phase ends). At the end of `hatching`: eggs
@@ -368,7 +423,7 @@ distinct engine states:
 
 | Input | Action |
 |---|---|
-| D-pad (touch, bottom-left, 4 buttons) | Move Pengo (4-directional) |
+| Joystick (touch, bottom-left) | Move Pengo (4-directional, snapped) |
 | Action button (touch, bottom-right) | Push/slide or crush block ahead of Pengo |
 | Arrow keys / WASD (keyboard) | Move Pengo |
 | Space (keyboard) | Push/slide or crush block ahead |
@@ -389,8 +444,8 @@ distinct engine states:
    `×N` fallback if the extra-life-every-30,000 bonus (§3.6) pushes the
    count past that so the HUD doesn't overflow. Maze fills the full stage
    width below the HUD, with nothing overlaid on top of the canvas
-   (pause is in the HUD now, not floating over the stage). D-pad/action
-   button control band below that (§2).
+   (pause is in the HUD now, not floating over the stage). Joystick/
+   action button control band below that (§2).
 3. **Pause overlay:** Resume / Restart Round / Mute Toggle / Quit to Title.
 4. **Intermission screen:** short animation, auto-advances to next round.
 5. **Round-clear banner:** shows round score breakdown (kills, eggs, time

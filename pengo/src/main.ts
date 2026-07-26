@@ -11,10 +11,11 @@ import { UIController } from "./ui/UIController";
 
 async function main(): Promise<void> {
   const canvas = document.getElementById("stage") as HTMLCanvasElement;
-  const dpad = document.getElementById("dpad") as HTMLElement;
+  const joystickBase = document.getElementById("joystick-base") as HTMLElement;
+  const joystickThumb = document.getElementById("joystick-thumb") as HTMLElement;
   const actionButton = document.getElementById("action-button") as HTMLElement;
 
-  const input = new InputController(dpad, actionButton);
+  const input = new InputController(joystickBase, joystickThumb, actionButton);
   const scoreRepository = new QueuedScoreRepository(new LocalStorageScoreRepository());
   const settingsRepository = new LocalStorageSettingsRepository();
   const audio = new AudioManager(settingsRepository);

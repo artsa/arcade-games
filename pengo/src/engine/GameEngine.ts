@@ -105,6 +105,18 @@ interface PendingHatch {
   remainingMs: number;
 }
 
+interface PendingSquash {
+  enemies: Enemy[];
+  x: number;
+  y: number;
+  remainingMs: number;
+}
+
+/** Chebyshev-distance radius within which a Sno-Bee always homes toward
+ * Pengo, regardless of the per-round chase probability (DESIGN.md §3.4). */
+const HOMING_RADIUS = 2;
+const ROUND_CLEAR_DELAY_AFTER_CLEAR_MS = 1000;
+
 export class GameEngine {
   state: EngineState = "title";
   score = 0;
@@ -134,6 +146,11 @@ export class GameEngine {
   private roundEggPoints = 0;
   private roundDiamondBonus = 0;
   private pendingHatches: PendingHatch[] = [];
+  private pendingSquashes: PendingSquash[] = [];
+  /** Non-null once every enemy/egg condition for clearing the round is
+   * met — ticks down 1s (DESIGN.md §3.4) before the roundClear banner
+   * actually shows, so the last kill's animation has time to land. */
+  private roundClearDelayMs: number | null = null;
   private roundClearTimerMs = 0;
   private intermissionTimerMs = 0;
   private curtainTimerMs = 0;
@@ -202,6 +219,8 @@ export class GameEngine {
       this.roundEggPoints = 0;
       this.roundDiamondBonus = 0;
       this.pendingHatches = [];
+      this.pendingSquashes = [];
+      this.roundClearDelayMs = null;
 
       // Round-start sequence (DESIGN.md §3.8): curtain -> hatching ->
       // fanfare -> playing. Immediate-hatch eggs spawn at the end of
@@ -326,6 +345,7 @@ export class GameEngine {
     this.scorePopups = this.scorePopups.filter((p) => p.elapsedMs < SCORE_POPUP_LIFETIME_MS);
 
     this.processPendingHatches(dtMs);
+    this.processPendingSquashes(dtMs);
     this.checkPlayerEnemyCollisions();
     this.checkBlobForceTransform();
 
@@ -333,7 +353,7 @@ export class GameEngine {
       this.wallVibration = null;
     }
 
-    this.checkRoundClear();
+    this.checkRoundClear(dtMs);
   }
 
   private updatePengoRespawn(dtMs: number): void {
@@ -409,7 +429,12 @@ export class GameEngine {
     let cx = fx;
     let cy = fy;
     let steps = 0;
-    const killed: Enemy[] = [];
+    // Enemies caught in the slide path are carried along with the block
+    // (visually riding it) rather than destroyed on contact — they're
+    // only squashed once the block reaches its final resting tile
+    // (DESIGN.md §3.2), each recording how many steps remained for it at
+    // pickup so its own ride animation matches the block's speed.
+    const carried: { enemy: Enemy; pickupStep: number }[] = [];
 
     while (true) {
       const nx = cx + dx;
@@ -417,7 +442,10 @@ export class GameEngine {
       if (this.grid.isWall(nx, ny)) break;
       if (this.grid.blockAt(nx, ny)) break;
       const enemy = this.aliveEnemyAt(nx, ny);
-      if (enemy) killed.push(enemy);
+      if (enemy) {
+        enemy.beingCrushed = true;
+        carried.push({ enemy, pickupStep: steps });
+      }
       cx = nx;
       cy = ny;
       steps++;
@@ -431,22 +459,45 @@ export class GameEngine {
     const hasEgg = block.egg != null;
     this.grid.moveBlock(fx, fy, cx, cy);
     const mover = new Mover(fx, fy, dir, BLOCK_SLIDE_STEP_MS);
-    mover.slideTo(cx, cy, dir, steps * BLOCK_SLIDE_STEP_MS);
+    const totalDurationMs = steps * BLOCK_SLIDE_STEP_MS;
+    mover.slideTo(cx, cy, dir, totalDurationMs);
     this.activeSlides.push({ kind: block.kind, hasEgg, mover });
 
-    if (killed.length > 0) {
-      for (const enemy of killed) this.destroyEnemy(enemy);
-      const points = multiKillPoints(killed.length);
-      this.roundKillPoints += points;
-      this.addScore(points);
-      this.addScorePopup(cx, cy, points);
-      this.audio.play("enemy_destroyed");
-      this.reconcileLoneSurvivor(killed.length);
-    } else {
-      this.audio.play("push_block");
+    if (carried.length > 0) {
+      for (const { enemy, pickupStep } of carried) {
+        const remainingSteps = steps - pickupStep;
+        enemy.mover.slideTo(cx, cy, dir, remainingSteps * BLOCK_SLIDE_STEP_MS);
+      }
+      this.pendingSquashes.push({
+        enemies: carried.map((c) => c.enemy),
+        x: cx,
+        y: cy,
+        remainingMs: totalDurationMs,
+      });
     }
+    this.audio.play("push_block");
 
     this.checkDiamondLineBonus();
+  }
+
+  private processPendingSquashes(dtMs: number): void {
+    for (let i = this.pendingSquashes.length - 1; i >= 0; i--) {
+      const pending = this.pendingSquashes[i]!;
+      pending.remainingMs -= dtMs;
+      if (pending.remainingMs > 0) continue;
+
+      const squashed = pending.enemies.filter((e) => e.alive);
+      for (const enemy of squashed) this.destroyEnemy(enemy);
+      if (squashed.length > 0) {
+        const points = multiKillPoints(squashed.length);
+        this.roundKillPoints += points;
+        this.addScore(points);
+        this.addScorePopup(pending.x, pending.y, points);
+        this.audio.play("enemy_destroyed");
+        this.reconcileLoneSurvivor(squashed.length);
+      }
+      this.pendingSquashes.splice(i, 1);
+    }
   }
 
   private crushIce(x: number, y: number): void {
@@ -522,7 +573,7 @@ export class GameEngine {
   // ---- Enemies ----
 
   private aliveEnemyAt(x: number, y: number): Enemy | null {
-    return this.enemies.find((e) => e.alive && e.x === x && e.y === y) ?? null;
+    return this.enemies.find((e) => e.alive && !e.beingCrushed && e.x === x && e.y === y) ?? null;
   }
 
   private destroyEnemy(enemy: Enemy): void {
@@ -605,7 +656,13 @@ export class GameEngine {
     enemy.decisionCooldownMs = 250 + Math.random() * 350;
 
     const difficulty = difficultyForRound(this.round);
-    const wantsToChase = Math.random() < difficulty.aggressiveCrushChance;
+    // Within HOMING_RADIUS, a Sno-Bee always homes toward Pengo regardless
+    // of the round's chase probability, until it drifts back out past that
+    // radius (DESIGN.md §3.4) — layered on top of, not replacing, the
+    // existing per-round random chase chance.
+    const chebyshevDistance = Math.max(Math.abs(this.pengo.x - enemy.x), Math.abs(this.pengo.y - enemy.y));
+    const isHoming = chebyshevDistance <= HOMING_RADIUS;
+    const wantsToChase = isHoming || Math.random() < difficulty.aggressiveCrushChance;
     const candidateDirs: Direction[] = wantsToChase
       ? this.directionsTowardPengo(enemy)
       : this.shuffledDirections();
@@ -792,10 +849,30 @@ export class GameEngine {
     }
   }
 
-  private checkRoundClear(): void {
+  private checkRoundClear(dtMs: number): void {
     const anyAliveEnemy = this.enemies.some((e) => e.alive);
     const anyLatentEgg = this.grid.latentEggPositions().length > 0;
-    if (anyAliveEnemy || anyLatentEgg || this.pendingHatches.length > 0) return;
+    // Also hold the round open until every squash/hatch has resolved and
+    // every death animation has finished playing — the 1s pause below
+    // starts only once the board is *fully* settled (DESIGN.md §3.4).
+    const anythingPending =
+      anyAliveEnemy ||
+      anyLatentEgg ||
+      this.pendingHatches.length > 0 ||
+      this.pendingSquashes.length > 0 ||
+      this.deathEffects.length > 0;
+
+    if (anythingPending) {
+      this.roundClearDelayMs = null;
+      return;
+    }
+
+    if (this.roundClearDelayMs === null) {
+      this.roundClearDelayMs = ROUND_CLEAR_DELAY_AFTER_CLEAR_MS;
+      return;
+    }
+    this.roundClearDelayMs -= dtMs;
+    if (this.roundClearDelayMs > 0) return;
 
     const timeBonus = timeBonusFor(this.roundElapsedMs);
     this.addScore(timeBonus);
