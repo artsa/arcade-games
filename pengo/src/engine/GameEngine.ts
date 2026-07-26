@@ -12,7 +12,7 @@ import {
   DIAMOND_BONUS_NO_WALL,
   DIAMOND_BONUS_WITH_WALL,
   EGG_CRUSH_POINTS,
-  EXTRA_LIFE_SCORE_THRESHOLD,
+  EXTRA_LIFE_SCORE_INTERVAL,
   STUNNED_WALKOVER_POINTS,
   multiKillPoints,
   timeBonusFor,
@@ -21,11 +21,31 @@ import {
 export type EngineState =
   | "title"
   | "loading"
+  | "curtain"
+  | "hatching"
+  | "fanfare"
   | "playing"
   | "paused"
   | "roundClear"
   | "intermission"
   | "gameOver";
+
+export type DeathEffectKind = "pengo" | "snobee" | "blob" | "egg";
+
+export interface DeathEffect {
+  kind: DeathEffectKind;
+  x: number;
+  y: number;
+  elapsedMs: number;
+  durationMs: number;
+}
+
+export interface ScorePopup {
+  x: number;
+  y: number;
+  text: string;
+  elapsedMs: number;
+}
 
 export interface RoundClearBreakdown {
   round: number;
@@ -67,6 +87,18 @@ const ROUND_CLEAR_BANNER_MS = 2600;
 const INTERMISSION_MS = 3200;
 const BLOCK_SLIDE_STEP_MS = 90;
 
+// Round-start sequence (DESIGN.md §3.8): curtain reveal -> egg-hatch
+// blink -> fanfare -> playing. Durations are deliberately short but
+// visible; the round-elapsed clock only starts at the end of `fanfare`.
+export const CURTAIN_DURATION_MS = 1400;
+export const HATCH_INTRO_DURATION_MS = 1300;
+export const FANFARE_DURATION_MS = 1800;
+
+const PENGO_DEATH_ANIM_MS = 700;
+const ENEMY_DEATH_ANIM_MS = 450;
+const EGG_DEATH_ANIM_MS = 400;
+export const SCORE_POPUP_LIFETIME_MS = 900;
+
 interface PendingHatch {
   x: number;
   y: number;
@@ -87,9 +119,15 @@ export class GameEngine {
   roundElapsedMs = 0;
   roundClearBreakdown: RoundClearBreakdown | null = null;
   gameOverInfo: GameOverInfo | null = null;
+  deathEffects: DeathEffect[] = [];
+  scorePopups: ScorePopup[] = [];
+  /** 0 (nothing revealed) to 1 (fully revealed) during `curtain`; stays at
+   * 1 for every other state — the renderer maps this to "how many rows
+   * from the top are revealed" (DESIGN.md §3.8). */
+  curtainProgress = 1;
 
   private totalElapsedMs = 0;
-  private extraLifeAwarded = false;
+  private nextExtraLifeThreshold = EXTRA_LIFE_SCORE_INTERVAL;
   private diamondBonusAwardedThisRound = false;
   private blobForceTransformTriggered = false;
   private roundKillPoints = 0;
@@ -98,7 +136,11 @@ export class GameEngine {
   private pendingHatches: PendingHatch[] = [];
   private roundClearTimerMs = 0;
   private intermissionTimerMs = 0;
+  private curtainTimerMs = 0;
+  private hatchIntroTimerMs = 0;
+  private fanfareTimerMs = 0;
   private roundStartPosition = { x: 0, y: 0 };
+  private pengoRespawnPending: { remainingMs: number; toGameOver: boolean } | null = null;
 
   constructor(
     private readonly input: InputController,
@@ -120,7 +162,7 @@ export class GameEngine {
     this.score = 0;
     this.lives = STARTING_LIVES;
     this.round = 1;
-    this.extraLifeAwarded = false;
+    this.nextExtraLifeThreshold = EXTRA_LIFE_SCORE_INTERVAL;
     this.goToRound(1);
   }
 
@@ -149,7 +191,10 @@ export class GameEngine {
       this.pengo = new Pengo(map.playerStart.x, map.playerStart.y);
       this.enemies = [];
       this.activeSlides = [];
+      this.deathEffects = [];
+      this.scorePopups = [];
       this.wallVibration = null;
+      this.pengoRespawnPending = null;
       this.roundElapsedMs = 0;
       this.diamondBonusAwardedThisRound = false;
       this.blobForceTransformTriggered = false;
@@ -158,16 +203,26 @@ export class GameEngine {
       this.roundDiamondBonus = 0;
       this.pendingHatches = [];
 
-      const difficulty = difficultyForRound(round);
-      for (const { x, y, block } of this.grid.latentEggPositions()) {
-        if (!block.egg?.hatchesImmediately) continue;
-        if (this.aliveSnoBeeCount() >= difficulty.maxActiveSnoBees) continue;
-        this.grid.removeBlock(x, y);
-        this.spawnSnoBee(x, y);
-      }
-
-      this.setState("playing");
+      // Round-start sequence (DESIGN.md §3.8): curtain -> hatching ->
+      // fanfare -> playing. Immediate-hatch eggs spawn at the end of
+      // `hatching`, not here.
+      this.curtainProgress = 0;
+      this.curtainTimerMs = CURTAIN_DURATION_MS;
+      this.audio.play("level_start_music");
+      this.setState("curtain");
     });
+  }
+
+  /** Spawns every egg flagged `hatchesImmediately` as an active Sno-Bee —
+   * called once, at the end of the `hatching` round-start phase. */
+  private hatchImmediateEggs(): void {
+    const difficulty = difficultyForRound(this.round);
+    for (const { x, y, block } of this.grid.latentEggPositions()) {
+      if (!block.egg?.hatchesImmediately) continue;
+      if (this.aliveSnoBeeCount() >= difficulty.maxActiveSnoBees) continue;
+      this.grid.removeBlock(x, y);
+      this.spawnSnoBee(x, y);
+    }
   }
 
   private aliveSnoBeeCount(): number {
@@ -185,6 +240,37 @@ export class GameEngine {
     this.totalElapsedMs += dtMs;
 
     switch (this.state) {
+      case "curtain":
+        // Fully frozen — only the reveal-wipe timer advances (§3.8).
+        this.input.consumeActionPress();
+        this.curtainTimerMs -= dtMs;
+        this.curtainProgress = 1 - Math.max(0, this.curtainTimerMs) / CURTAIN_DURATION_MS;
+        if (this.curtainTimerMs <= 0) {
+          this.curtainProgress = 1;
+          this.hatchIntroTimerMs = HATCH_INTRO_DURATION_MS;
+          this.setState("hatching");
+        }
+        break;
+      case "hatching":
+        // Player can move (but not push) while eggs blink (§3.8).
+        this.updateHatchingMovementOnly(dtMs);
+        this.hatchIntroTimerMs -= dtMs;
+        if (this.hatchIntroTimerMs <= 0) {
+          this.hatchImmediateEggs();
+          this.fanfareTimerMs = FANFARE_DURATION_MS;
+          this.audio.play("round_start_fanfare");
+          this.setState("fanfare");
+        }
+        break;
+      case "fanfare":
+        // Fully frozen — the traditional arcade "get ready" beat (§3.8).
+        this.input.consumeActionPress();
+        this.fanfareTimerMs -= dtMs;
+        if (this.fanfareTimerMs <= 0) {
+          this.roundElapsedMs = 0;
+          this.setState("playing");
+        }
+        break;
       case "playing":
         this.updatePlaying(dtMs);
         break;
@@ -208,11 +294,19 @@ export class GameEngine {
     }
   }
 
+  private updateHatchingMovementOnly(dtMs: number): void {
+    this.pengo.update(dtMs);
+    const dir = this.input.getDirection();
+    if (dir && !this.pengo.mover.isMoving) this.attemptPengoMove(dir);
+    this.input.consumeActionPress();
+  }
+
   private updatePlaying(dtMs: number): void {
     this.roundElapsedMs += dtMs;
 
     this.pengo.update(dtMs);
     this.handlePlayerInput();
+    this.updatePengoRespawn(dtMs);
 
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
@@ -225,6 +319,12 @@ export class GameEngine {
     for (const slide of this.activeSlides) slide.mover.update(dtMs);
     this.activeSlides = this.activeSlides.filter((s) => s.mover.isMoving);
 
+    for (const effect of this.deathEffects) effect.elapsedMs += dtMs;
+    this.deathEffects = this.deathEffects.filter((e) => e.elapsedMs < e.durationMs);
+
+    for (const popup of this.scorePopups) popup.elapsedMs += dtMs;
+    this.scorePopups = this.scorePopups.filter((p) => p.elapsedMs < SCORE_POPUP_LIFETIME_MS);
+
     this.processPendingHatches(dtMs);
     this.checkPlayerEnemyCollisions();
     this.checkBlobForceTransform();
@@ -234,6 +334,20 @@ export class GameEngine {
     }
 
     this.checkRoundClear();
+  }
+
+  private updatePengoRespawn(dtMs: number): void {
+    if (!this.pengoRespawnPending) return;
+    this.pengoRespawnPending.remainingMs -= dtMs;
+    if (this.pengoRespawnPending.remainingMs > 0) return;
+
+    const { toGameOver } = this.pengoRespawnPending;
+    this.pengoRespawnPending = null;
+    if (toGameOver) {
+      void this.endGame();
+    } else {
+      this.pengo.respawn(this.roundStartPosition.x, this.roundStartPosition.y);
+    }
   }
 
   // ---- Player ----
@@ -265,6 +379,7 @@ export class GameEngine {
         this.destroyEnemy(enemy);
         this.roundKillPoints += STUNNED_WALKOVER_POINTS;
         this.addScore(STUNNED_WALKOVER_POINTS);
+        this.addScorePopup(nx, ny, STUNNED_WALKOVER_POINTS);
         this.audio.play("enemy_destroyed");
         this.reconcileLoneSurvivor(1);
         this.pengo.mover.beginStep(dir);
@@ -324,6 +439,7 @@ export class GameEngine {
       const points = multiKillPoints(killed.length);
       this.roundKillPoints += points;
       this.addScore(points);
+      this.addScorePopup(cx, cy, points);
       this.audio.play("enemy_destroyed");
       this.reconcileLoneSurvivor(killed.length);
     } else {
@@ -340,6 +456,8 @@ export class GameEngine {
     if (hadEgg) {
       this.roundEggPoints += EGG_CRUSH_POINTS;
       this.addScore(EGG_CRUSH_POINTS);
+      this.addScorePopup(x, y, EGG_CRUSH_POINTS);
+      this.deathEffects.push({ kind: "egg", x, y, elapsedMs: 0, durationMs: EGG_DEATH_ANIM_MS });
     }
     this.audio.play("crush_block");
     this.checkDiamondLineBonus();
@@ -363,12 +481,15 @@ export class GameEngine {
     this.lives -= 1;
     this.emit({ type: "lifeLost", livesRemaining: this.lives });
     this.audio.play("life_lost");
-    if (this.lives <= 0) {
-      this.pengo.alive = false;
-      void this.endGame();
-      return;
-    }
-    this.pengo.respawn(this.roundStartPosition.x, this.roundStartPosition.y);
+    this.deathEffects.push({
+      kind: "pengo",
+      x: this.pengo.x,
+      y: this.pengo.y,
+      elapsedMs: 0,
+      durationMs: PENGO_DEATH_ANIM_MS,
+    });
+    this.pengo.alive = false;
+    this.pengoRespawnPending = { remainingMs: PENGO_DEATH_ANIM_MS, toGameOver: this.lives <= 0 };
   }
 
   private async endGame(): Promise<void> {
@@ -387,13 +508,14 @@ export class GameEngine {
 
   private addScore(points: number): void {
     if (points <= 0) return;
-    const before = this.score;
     this.score += points;
-    if (!this.extraLifeAwarded && before < EXTRA_LIFE_SCORE_THRESHOLD && this.score >= EXTRA_LIFE_SCORE_THRESHOLD) {
-      this.extraLifeAwarded = true;
+    // Repeatable — awards again every further 30,000 points (DESIGN.md
+    // §3.6), looped in case one jump crosses more than one multiple.
+    while (this.score >= this.nextExtraLifeThreshold) {
       this.lives += 1;
       this.audio.play("extra_life");
       this.emit({ type: "extraLife" });
+      this.nextExtraLifeThreshold += EXTRA_LIFE_SCORE_INTERVAL;
     }
   }
 
@@ -405,7 +527,19 @@ export class GameEngine {
 
   private destroyEnemy(enemy: Enemy): void {
     enemy.alive = false;
+    this.deathEffects.push({
+      kind: enemy.kind,
+      x: enemy.x,
+      y: enemy.y,
+      elapsedMs: 0,
+      durationMs: ENEMY_DEATH_ANIM_MS,
+    });
     if (enemy.kind === "snobee") this.scheduleReplacementHatch();
+  }
+
+  private addScorePopup(x: number, y: number, points: number): void {
+    if (points <= 0) return;
+    this.scorePopups.push({ x, y, text: `+${points}`, elapsedMs: 0 });
   }
 
   private reconcileLoneSurvivor(justKilledCount: number): void {
@@ -630,6 +764,9 @@ export class GameEngine {
     const points = touchesWall ? DIAMOND_BONUS_WITH_WALL : DIAMOND_BONUS_NO_WALL;
     this.roundDiamondBonus = points;
     this.addScore(points);
+    const sorted = [...positions].sort((a, b) => (sameRow ? a.x - b.x : a.y - b.y));
+    const middle = sorted[1]!;
+    this.addScorePopup(middle.x, middle.y, points);
     for (const enemy of this.enemies) {
       if (enemy.alive) enemy.stun(DIAMOND_STUN_MS);
     }
@@ -647,6 +784,7 @@ export class GameEngine {
       this.destroyEnemy(enemy);
       this.roundKillPoints += STUNNED_WALKOVER_POINTS;
       this.addScore(STUNNED_WALKOVER_POINTS);
+      this.addScorePopup(this.pengo.x, this.pengo.y, STUNNED_WALKOVER_POINTS);
       this.audio.play("enemy_destroyed");
       this.reconcileLoneSurvivor(1);
     } else {

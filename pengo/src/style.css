@@ -94,6 +94,52 @@ body {
   color: var(--danger);
 }
 
+.hud-lives {
+  display: flex;
+  gap: 0.2rem;
+  align-items: center;
+}
+
+.hud-lives .life-icon {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  /* background-image is set from JS (UIController) with a base-aware URL;
+     crops just the idle-down frame (sprite index 1) out of the strip.
+     pengo.png is currently 14 frames total (see tools/generate_sprites.py) —
+     update this if that frame count changes. */
+  background-position: calc(-18px * 1) 0;
+  background-size: calc(18px * 14) 18px;
+}
+
+.hud-lives .life-icon-overflow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin-left: 0.1rem;
+}
+
+#round-intro-banner {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  background: rgba(6, 10, 22, 0.75);
+  border: 1px solid var(--panel-line);
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.9rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+#round-intro-banner[hidden] {
+  display: none;
+}
+
 #stage-wrap {
   position: relative;
   flex: 1 1 auto;
@@ -123,28 +169,38 @@ body {
   min-height: 22vh;
 }
 
-.joystick-base {
-  position: relative;
-  width: min(30vw, 34vh);
-  height: min(30vw, 34vh);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #1d3866, #0d1b34 70%);
-  border: 2px solid var(--panel-line);
-  touch-action: none;
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, min(9vw, 15vh));
+  grid-template-rows: repeat(3, min(9vw, 15vh));
+  gap: 3px;
 }
 
-.joystick-thumb {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 42%;
-  height: 42%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffe9a8, var(--accent) 65%);
-  transform: translate(-50%, -50%);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
+.dpad-btn {
+  font-family: inherit;
+  font-size: clamp(0.7rem, 3vw, 1rem);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1.5px solid var(--panel-line);
+  border-radius: 0.3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  min-width: 36px;
+  min-height: 36px;
 }
+
+.dpad-btn:active,
+.dpad-btn.pressed {
+  background: var(--accent-dim);
+  color: #241a02;
+}
+
+.dpad-up { grid-column: 2; grid-row: 1; }
+.dpad-left { grid-column: 1; grid-row: 2; }
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down { grid-column: 2; grid-row: 3; }
 
 .action-button {
   width: min(24vw, 28vh);
@@ -167,15 +223,12 @@ body {
 }
 
 .icon-button {
-  position: absolute;
-  top: 0.6rem;
-  right: 0.8rem;
-  z-index: 5;
+  flex: 0 0 auto;
   width: 2.2rem;
   height: 2.2rem;
   border-radius: 0.4rem;
   border: 1px solid var(--panel-line);
-  background: var(--panel);
+  background: var(--bg);
   color: var(--ink);
   font-size: 1.1rem;
   display: flex;
@@ -284,6 +337,10 @@ body {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+}
+
+.home-screen-hint[hidden] {
+  display: none;
 }
 
 .home-screen-hint button {

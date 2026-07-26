@@ -48,7 +48,7 @@ needed to build the first playable version.
         input/              keyboard + virtual joystick/button handling
         audio/              audio loading/playback (placeholder + real files)
         ui/                 HUD, title/pause/game-over overlays, intermissions
-        persistence/        ports (interfaces) + localStorage adapters (§7)
+        persistence/        ports + localStorage adapters + offline queue (§7)
       public/
         maps/              one JSON file per round, the 13×15 tile matrix
         sprites/           8-bit sprite sheets (PNG) + animation metadata
@@ -68,22 +68,29 @@ needed to build the first playable version.
 - **Orientation: Portrait (decided).** Matches the original cabinet, and
   the 13×15 maze grid (§3.1) is itself taller than it is wide, so it fills
   a portrait screen with no letterboxing. No rotate-prompt is needed —
-  portrait is an iPad's resting orientation. The maze occupies the upper
-  portion of the screen; the HUD sits above it; the joystick/button
-  control strip sits in its own band below it (see the portrait wireframe
-  delivered earlier).
+  portrait is an iPad's resting orientation. The HUD bar (score / round /
+  lives / pause button) sits at the very top; the maze fills the full
+  width beneath it with nothing overlaid on top of the canvas; the D-pad/
+  action-button control strip sits in its own band below the maze (see
+  the portrait wireframe delivered earlier — the pause button's move into
+  the HUD bar and the joystick→D-pad change post-date that wireframe).
 - **Layout:** Fixed arcade-style aspect ratio play field. Canvas scales via
   CSS to fit the viewport while preserving aspect ratio (letterboxed
   top/bottom only if the device's aspect ratio is unusually wide/narrow).
 - **On-screen controls (touch), in the bottom control band:**
-  - Bottom-left: a virtual analog joystick (a base circle + draggable
-    thumbstick). Because the game grid only needs 4-directional input, the
-    joystick's drag vector is snapped to the dominant of up/down/left/right
-    (dead zone near center = no input).
-  - Bottom-right: one primary action button ("PUSH/CRUSH"). A second small
-    button may be added for pause, but the core action is a single button
-    as specified.
-  - Controls are implemented with pointer events (`pointerdown/move/up`),
+  - **Changed from a virtual joystick to a 4-way D-pad** (bottom-left): four
+    separate directional buttons (up/down/left/right) arranged in a small
+    cross, each held down for as long as that direction should keep
+    moving Pengo. This replaced the original analog-joystick plan —
+    it reads more clearly at a glance, needs no drag/dead-zone logic, and
+    sits at a visibly smaller footprint than the joystick did (the
+    joystick was oversized relative to how much precision 4-directional
+    input actually needs).
+  - Bottom-right: one primary action button ("PUSH/CRUSH").
+  - The **pause button lives in the HUD bar, not over the canvas** (see
+    below) — this was moved off the stage so the maze can use the full
+    stage width with nothing overlaid on top of it.
+  - Controls are implemented with pointer events (`pointerdown/up/cancel`),
     so they work with touch, mouse, and Pencil alike.
 
 ### 2.1 "Game mode" — hiding the browser chrome
@@ -101,6 +108,10 @@ mechanisms combine to get as close as the web platform allows:
   the title screen shows a one-time dismissible hint prompting it when the
   page detects it is *not* already running standalone
   (`navigator.standalone` on iOS / `matchMedia('(display-mode: standalone)')`).
+  **This hint is only shown while the title screen is up** — it hides as
+  soon as a game starts (and reappears if the player returns to the title
+  screen, unless already dismissed) rather than following the player into
+  every other screen, since it's only actionable/relevant pre-game.
 - **Fullscreen API fallback:** for players who just open the URL in a
   regular Safari tab without installing it, calling
   `element.requestFullscreen()` on the game container (from a user
@@ -217,6 +228,15 @@ mechanisms combine to get as close as the web platform allows:
 - Sno-Bee AI: wander/patrol the maze; occasionally attempt to path toward
   Pengo; can crush ice blocks adjacent to them to clear a path (limited
   rate, so the board doesn't get destroyed instantly).
+- **Round-clear condition, stated explicitly:** a round only ends once
+  *every* Sno-Bee/Blob is dead **and** *every* egg has been resolved —
+  either hatched-then-killed, or crushed outright before it hatched.
+  Concretely: zero alive enemies, zero ice blocks still holding an
+  unhatched egg, and no hatch scheduled-but-not-yet-fired. A latent egg
+  sitting unhatched is enough to hold the round open even with zero
+  active enemies on the board — it will get its scheduled replacement
+  hatch (below) and the player must deal with what emerges, or the
+  player can pre-empt that entirely by crushing the egg block directly.
 
 ### 3.5 Blob transformation
 - A 2-minute round timer starts at round start. If the player hasn't
@@ -250,9 +270,23 @@ mechanisms combine to get as close as the web platform allows:
   over a stunned Sno-Bee (100 pts, §3.4), crushing an egg (500 pts, §3.4),
   the diamond-line bonus (5,000/10,000 pts, §3.3), and the round-clear time
   bonus above.
-- **Extra life bonus:** one extra life is awarded the first time the
-  player's score crosses a fixed threshold (e.g. 20,000 points) — one-time
-  per game.
+- **Extra life bonus — changed to repeat every 30,000 points:** rather
+  than a single one-time award, the player gains an extra life every time
+  their cumulative score crosses another multiple of 30,000 (30,000;
+  60,000; 90,000; …), for as long as the game continues. Implemented as a
+  running "next threshold" counter that advances by 30,000 each time it's
+  crossed, checked with a loop (not a single `if`) so a score jump that
+  happened to cross more than one multiple at once still awards every
+  life it passed, not just one.
+- **Score gained must be visible at the moment it's earned** — when a
+  Sno-Bee (or several at once) is crushed, a floating "+400"-style number
+  appears at the kill location and rises/fades over about a second,
+  rather than the player having to infer it from the HUD ticking up.
+  Implemented as a small transient list of `{ x, y, text, elapsedMs }`
+  popups in `GameEngine`, drawn by the renderer and discarded once their
+  lifetime elapses. Applied to every point-scoring kill (multi-kill
+  crushes and stunned walk-overs) as well as egg crushes and the diamond
+  bonus, since it's the same mechanism throughout.
 
 ### 3.7 Rounds & maze data (fixed maps, not procedural)
 - **Changed from the original plan:** 16 rounds, each using a **fixed,
@@ -291,15 +325,54 @@ mechanisms combine to get as close as the web platform allows:
   skit with a few frames of movement) before the next round loads. One of
   a small set (e.g. 3) of these animations is picked in rotation.
 
+### 3.8 Round-start sequence
+
+Each round now opens with a short scripted intro instead of dropping the
+player straight into "playing" — four sub-phases, run in order as
+distinct engine states:
+
+1. **`curtain`** (~1.4s) — every tile initially renders as plain ice,
+   regardless of what it actually is, as if the whole board were hidden
+   behind a curtain. The curtain then "lifts" — implemented as a top-to-
+   bottom wipe (a `curtainRevealProgress` 0→1 the renderer maps to "how
+   many rows from the top are revealed") — and as each row is revealed,
+   floor tiles show as open space and diamond tiles show their true
+   sprite. Ice and egg-bearing-ice tiles look identical either side of
+   the wipe (they already looked like plain ice), so nothing visibly
+   changes for those cells. **Level-start music** plays through this
+   phase. The game is fully frozen (no input processed) during `curtain`.
+2. **`hatching`** (~1.3s) — once the curtain finishes, every egg-bearing
+   ice block (both the ones about to hatch and the ones that will stay
+   latent) blinks to reveal it holds an egg, matching the original's "a
+   certain number of eggs hatch... while other blocks flash to indicate
+   they contain eggs." **The player can move during this phase** (per
+   your instruction) — Pengo's D-pad/keyboard input is processed
+   normally, but the push/crush button and enemy AI are not (there's
+   nothing to push into yet — the Sno-Bees that will hatch don't exist
+   as entities until the phase ends). At the end of `hatching`: eggs
+   flagged to hatch immediately are removed and become active Sno-Bees;
+   the rest just stop blinking and go back to looking like ordinary ice
+   (still holding their latent egg internally for the later replacement-
+   hatch mechanic, §3.4 — nothing about their data changes, only the
+   blink stops).
+3. **`fanfare`** (~1.8s) — a level-start fanfare jingle plays. **The game
+   is fully frozen** (no input, no AI, no timers) for its duration — the
+   traditional arcade "get ready" beat before real play begins.
+4. **`playing`** — normal gameplay starts. This is also when the
+   round-elapsed clock (§3.6's 60s time-bonus window and §3.5's 2-minute
+   Blob timer) actually starts counting from zero — not at the top of
+   `curtain` — so the intro sequence's fixed ~4.5s doesn't eat into the
+   player's time budget.
+
 ## 4. Controls summary
 
 | Input | Action |
 |---|---|
-| Virtual joystick (touch, bottom-left) | Move Pengo (4-directional, snapped) |
+| D-pad (touch, bottom-left, 4 buttons) | Move Pengo (4-directional) |
 | Action button (touch, bottom-right) | Push/slide or crush block ahead of Pengo |
 | Arrow keys / WASD (keyboard) | Move Pengo |
 | Space (keyboard) | Push/slide or crush block ahead |
-| Pause button (small, top corner or near action button) | Opens pause overlay |
+| Pause button (HUD bar, top) | Opens pause overlay |
 
 ## 5. Game flow / screens
 
@@ -308,8 +381,16 @@ mechanisms combine to get as close as the web platform allows:
    persistence port), brief control hint, and — if not already running as
    a standalone home-screen app — a one-time dismissible "Add to Home
    Screen for full-screen play" hint.
-2. **Gameplay screen:** canvas maze + HUD (score, lives, round number,
-   round timer) above it + joystick/button control band below it.
+2. **Gameplay screen:** HUD (score, round number, pause button) at the
+   very top; **lives shown as a row of small Pengo-icon glyphs** (one per
+   remaining life) rather than a bare number — cropped from the same
+   `pengo.png` idle-down frame via a CSS `background-position` offset, no
+   separate asset needed; capped at a handful of visible icons with a
+   `×N` fallback if the extra-life-every-30,000 bonus (§3.6) pushes the
+   count past that so the HUD doesn't overflow. Maze fills the full stage
+   width below the HUD, with nothing overlaid on top of the canvas
+   (pause is in the HUD now, not floating over the stage). D-pad/action
+   button control band below that (§2).
 3. **Pause overlay:** Resume / Restart Round / Mute Toggle / Quit to Title.
 4. **Intermission screen:** short animation, auto-advances to next round.
 5. **Round-clear banner:** shows round score breakdown (kills, eggs, time
@@ -340,6 +421,16 @@ mechanisms combine to get as close as the web platform allows:
 - These sprite sheets are original pixel art created for this project
   (not extracted from the real ROM's graphics), styled to evoke the
   original's look and palette without copying its actual asset files.
+- **Death animations:** Pengo, Sno-Bees/Blobs, and eggs each get a short
+  `death` clip (a couple of frames — a "pop"/burst for enemies and eggs,
+  a stumble for Pengo) that plays at the point of destruction instead of
+  the sprite just vanishing outright. Implemented as a transient
+  `deathEffects` list in `GameEngine` (`{ kind, x, y, elapsedMs }`,
+  independent of the entity itself, since the entity is already removed
+  from the active list at that point) — the renderer draws each one for
+  its clip's duration, then it's dropped. Pengo's own death additionally
+  holds the *actual* respawn (or game-over transition) back until the
+  animation finishes, instead of respawning instantly.
 
 ### 6.2 Audio
 - **Copyright note — important:** the original arcade's sound effects and
@@ -365,7 +456,8 @@ mechanisms combine to get as close as the web platform allows:
   `background.mp3`, `move_step.mp3`, `push_block.mp3`, `crush_block.mp3`,
   `enemy_destroyed.mp3`, `egg_hatch.mp3`, `wall_stun.mp3`,
   `diamond_bonus.mp3`, `life_lost.mp3`, `round_clear.mp3`, `game_over.mp3`,
-  `extra_life.mp3`.
+  `extra_life.mp3`, `level_start_music.mp3` (§3.8's `curtain` phase),
+  `round_start_fanfare.mp3` (§3.8's `fanfare` phase).
 - A mute toggle is available in the pause overlay and persisted to
   localStorage.
 
@@ -402,6 +494,39 @@ through the UI/game code:
   `localStorage` or the concrete adapter directly.
 - Same treatment for the mute preference — a small `SettingsRepository`
   port with a `localStorage`-backed adapter, for consistency.
+
+### 7.1 Offline-safe score submission queue
+
+A future `RestScoreRepository` can fail or be unreachable (offline,
+backend down, flaky connection) at the exact moment a game ends — losing
+a just-earned high score to a failed network call would be a bad
+experience. Rather than bake retry logic into every future adapter, a
+**queueing decorator** sits between the game and whichever repository is
+actually configured:
+
+- `src/persistence/QueuedScoreRepository.ts` implements the same
+  `ScoreRepository` port and wraps an inner repository. `submitScore`
+  never calls the inner repository directly — it first appends the entry
+  to a durable **local queue** (its own small localStorage-backed list,
+  independent of whatever the inner adapter uses for storage), then
+  attempts to flush the queue in order.
+- **Flushing** walks the queue from the front, calling the inner
+  repository's `submitScore` for each entry; a successful call removes
+  that entry and moves to the next, but the **first failure stops the
+  flush** for this pass (assumed offline/unreachable) and leaves the
+  remaining entries queued for the next attempt — a later `submitScore`
+  call, an app-startup flush, or a `window online` event listener, all of
+  which retry the same flush.
+- `getTopScores` passes straight through to the inner repository — reading
+  scores isn't something that needs offline queueing the same way.
+- **For v1** the inner repository is the synchronous localStorage
+  adapter, which never actually fails, so the queue flushes immediately
+  every time and is invisible in practice — but the decorator is in place
+  now specifically so that swapping in a `RestScoreRepository` later
+  needs no new offline-handling code, only the adapter itself.
+- `main.ts`'s composition point wraps whichever adapter it constructs in
+  `QueuedScoreRepository` before handing it to the engine/UI, so the rest
+  of the app only ever sees the `ScoreRepository` interface either way.
 
 ## 8. Deployment (documented in `pengo/README.md`)
 

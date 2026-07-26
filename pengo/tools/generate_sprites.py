@@ -9,6 +9,7 @@ replace these with your own art in any pixel-art tool.
 Usage: python3 tools/generate_sprites.py
 """
 import json
+import math
 import os
 
 from PIL import Image, ImageDraw
@@ -39,6 +40,23 @@ GEM_LIGHT = (220, 250, 255, 255)
 
 def frame():
     return Image.new("RGBA", (FRAME, FRAME), (0, 0, 0, 0))
+
+
+def draw_burst(color, spread):
+    """Small radiating-particle "pop" used for enemy/egg death frames —
+    a generic burst shape rather than art specific to one entity."""
+    img = frame()
+    d = ImageDraw.Draw(img)
+    cx, cy = 8, 8
+    for i in range(8):
+        angle = math.pi * 2 * i / 8
+        r1 = 2 + spread
+        r2 = 5 + spread
+        x1, y1 = cx + math.cos(angle) * r1, cy + math.sin(angle) * r1
+        x2, y2 = cx + math.cos(angle) * r2, cy + math.sin(angle) * r2
+        d.line([(x1, y1), (x2, y2)], fill=color, width=1)
+    d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=color)
+    return img
 
 
 def save_sheet(name, frames, clips, frame_w, frame_h):
@@ -92,6 +110,21 @@ def draw_pengo(direction, walk_phase):
     return img
 
 
+def draw_pengo_death(spread):
+    """A brief stumble/pop — squashed flat with X eyes, matching the
+    original's silhouette so it still reads as "Pengo" (DESIGN.md §6.1)."""
+    img = frame()
+    d = ImageDraw.Draw(img)
+    squash = 3 + spread
+    d.ellipse([2, 6 + squash, 13, 15], fill=BLUE_MID, outline=INK)
+    d.ellipse([4, 9 + squash, 11, 15], fill=WHITE)
+    d.line([(5, 10 + squash), (7, 12 + squash)], fill=INK)
+    d.line([(7, 10 + squash), (5, 12 + squash)], fill=INK)
+    d.line([(9, 10 + squash), (11, 12 + squash)], fill=INK)
+    d.line([(11, 10 + squash), (9, 12 + squash)], fill=INK)
+    return img
+
+
 def build_pengo():
     directions = ["down", "up", "left", "right"]
     phases = [-1, 0, 1]
@@ -103,6 +136,11 @@ def build_pengo():
             frames.append(draw_pengo(direction, phase))
         clips[f"walk-{direction}"] = {"frames": [base, base + 1, base + 2, base + 1], "fps": 7}
         clips[f"idle-{direction}"] = {"frames": [base + 1], "fps": 1}
+
+    death_base = len(frames)
+    frames.append(draw_pengo_death(0))
+    frames.append(draw_pengo_death(2))
+    clips["death"] = {"frames": [death_base, death_base + 1], "fps": 4}
     return frames, clips
 
 
@@ -138,10 +176,13 @@ def build_snobee():
         draw_snobee(wing_up=False, stunned=False),
         draw_snobee(wing_up=True, stunned=True),
         draw_snobee(wing_up=False, stunned=True),
+        draw_burst(YELLOW, 0),
+        draw_burst(YELLOW, 2),
     ]
     clips = {
         "fly": {"frames": [0, 1], "fps": 6},
         "stunned": {"frames": [2, 3], "fps": 4},
+        "death": {"frames": [4, 5], "fps": 6},
     }
     return frames, clips
 
@@ -162,8 +203,11 @@ def draw_blob(squish):
 
 
 def build_blob():
-    frames = [draw_blob(False), draw_blob(True)]
-    clips = {"move": {"frames": [0, 1], "fps": 5}}
+    frames = [draw_blob(False), draw_blob(True), draw_burst(BLOB_GREEN, 0), draw_burst(BLOB_GREEN, 2)]
+    clips = {
+        "move": {"frames": [0, 1], "fps": 5},
+        "death": {"frames": [2, 3], "fps": 6},
+    }
     return frames, clips
 
 
@@ -179,8 +223,11 @@ def draw_egg(bob):
 
 
 def build_egg():
-    frames = [draw_egg(False), draw_egg(True)]
-    clips = {"idle": {"frames": [0, 1], "fps": 2}}
+    frames = [draw_egg(False), draw_egg(True), draw_burst(WHITE, 0), draw_burst(WHITE, 2)]
+    clips = {
+        "idle": {"frames": [0, 1], "fps": 2},
+        "death": {"frames": [2, 3], "fps": 6},
+    }
     return frames, clips
 
 

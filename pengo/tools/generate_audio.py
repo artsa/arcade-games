@@ -132,6 +132,15 @@ def main():
     loop = concat(*[triangle(f, 0.5, volume=0.12) for f in bass])
     write_mp3("background", loop)
 
+    write_mp3(
+        "level_start_music",
+        notes([196, 220, 196, 220, 196, 220], 0.22, volume=0.18, wave="triangle"),
+    )
+    write_mp3(
+        "round_start_fanfare",
+        notes([523, 523, 523, 659, 784, 784], 0.16, volume=0.3, wave="square", gap=0.01),
+    )
+
 
 if __name__ == "__main__":
     main()

@@ -12,7 +12,9 @@ export type SoundName =
   | "life_lost"
   | "round_clear"
   | "game_over"
-  | "extra_life";
+  | "extra_life"
+  | "level_start_music"
+  | "round_start_fanfare";
 
 const FILES: Record<SoundName, string> = {
   background: "background.mp3",
@@ -27,6 +29,8 @@ const FILES: Record<SoundName, string> = {
   round_clear: "round_clear.mp3",
   game_over: "game_over.mp3",
   extra_life: "extra_life.mp3",
+  level_start_music: "level_start_music.mp3",
+  round_start_fanfare: "round_start_fanfare.mp3",
 };
 
 /** Thin wrapper over HTMLAudioElement pools, one per sound, so overlapping
