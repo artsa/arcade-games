@@ -10,12 +10,13 @@ for touch play on iPad (with keyboard support for development). See
 Push and crush ice blocks to defeat every Sno-Bee on the board before they
 reach you.
 
-- **Move** — tap and hold the on-screen D-pad (bottom-left), or use arrow
+- **Move** — drag the on-screen joystick (bottom-left), or use arrow
   keys/WASD on a keyboard.
 - **Push / crush** — tap the round button (bottom-right), or press
   Space, while facing a block:
   - If there's open space beyond the block, it **slides** away from you
-    until it hits something.
+    until it hits something. A Sno-Bee caught in its path **rides along
+    with it** and is only squashed once the block stops.
   - If there's no space beyond it, an **ice block is crushed** instead.
     **Diamond blocks can't be crushed** — pushing one against something
     solid just does nothing; they can only be slid into new positions.
@@ -30,6 +31,8 @@ reach you.
   minutes** without clearing it and the remaining Sno-Bees turn into fast,
   wall-crushing **Blobs** you'll need to avoid or destroy before the round
   ends.
+- Sno-Bees mostly wander, but any Sno-Bee within about 2 tiles of you
+  will beeline straight for you until it's no longer that close.
 - Colliding with a Sno-Bee or Blob that **isn't stunned** costs a life.
   Three lives per game (shown as a row of penguin icons in the HUD), with
   a bonus extra life every 30,000 points — repeating for as long as the

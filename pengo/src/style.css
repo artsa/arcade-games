@@ -163,63 +163,56 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: min(3vh, 1.2rem) min(6vw, 1.6rem);
+  padding: min(2vh, 0.8rem) min(6vw, 1.6rem);
   background: var(--panel);
   border-top: 2px solid var(--panel-line);
-  min-height: 22vh;
+  min-height: 12vh;
 }
 
-.dpad {
-  display: grid;
-  grid-template-columns: repeat(3, min(9vw, 15vh));
-  grid-template-rows: repeat(3, min(9vw, 15vh));
-  gap: 3px;
-}
-
-.dpad-btn {
-  font-family: inherit;
-  font-size: clamp(0.7rem, 3vw, 1rem);
-  color: var(--ink);
-  background: var(--panel);
-  border: 1.5px solid var(--panel-line);
-  border-radius: 0.3rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* Joystick + action button are sized at half of their original dimensions
+   (DESIGN.md §2) — the vw/vh-based sizing is intentionally kept (not
+   switched to fixed px) per explicit direction, just halved. */
+.joystick-base {
+  position: relative;
+  width: min(15vw, 17vh);
+  height: min(15vw, 17vh);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #1d3866, #0d1b34 70%);
+  border: 2px solid var(--panel-line);
   touch-action: none;
-  min-width: 36px;
-  min-height: 36px;
 }
 
-.dpad-btn:active,
-.dpad-btn.pressed {
-  background: var(--accent-dim);
-  color: #241a02;
+.joystick-thumb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 42%;
+  height: 42%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe9a8, var(--accent) 65%);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
 }
-
-.dpad-up { grid-column: 2; grid-row: 1; }
-.dpad-left { grid-column: 1; grid-row: 2; }
-.dpad-right { grid-column: 3; grid-row: 2; }
-.dpad-down { grid-column: 2; grid-row: 3; }
 
 .action-button {
-  width: min(24vw, 28vh);
-  height: min(24vw, 28vh);
+  width: min(12vw, 14vh);
+  height: min(12vw, 14vh);
   border-radius: 50%;
   border: 2px solid var(--accent-dim);
   background: radial-gradient(circle at 35% 30%, #ffdd7a, var(--accent) 60%, var(--accent-dim) 100%);
   color: #3a2a05;
   font-weight: 700;
-  font-size: clamp(0.6rem, 2.4vw, 0.85rem);
+  font-size: clamp(0.55rem, 2vw, 0.75rem);
   letter-spacing: 0.05em;
   touch-action: none;
-  box-shadow: 0 3px 0 var(--accent-dim), 0 6px 10px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 2px 0 var(--accent-dim), 0 4px 8px rgba(0, 0, 0, 0.5);
 }
 
 .action-button:active,
 .action-button.pressed {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--accent-dim), 0 3px 6px rgba(0, 0, 0, 0.5);
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--accent-dim), 0 2px 4px rgba(0, 0, 0, 0.5);
 }
 
 .icon-button {
