@@ -1,0 +1,15 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "clips": {
+    "burst": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fps": 12
+    }
+  }
+}

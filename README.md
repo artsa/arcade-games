@@ -9,6 +9,7 @@ static site.
 | Game | Description |
 |---|---|
 | [Pengo](./pengo/) | Push and crush ice blocks to defeat the Sno-Bees. Built for touch play on iPad, with keyboard support for development. |
+| [Bomb Boy](./bomberman/) | Place bombs, break walls, and blast every enemy before the clock runs out. An installable, offline-capable PWA for phone/iPad, portrait only, with a floating joystick and bomb button overlaid on the game canvas. |
 
 Each game lives in its own top-level folder with everything it needs:
 

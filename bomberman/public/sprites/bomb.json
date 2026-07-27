@@ -1,0 +1,15 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "clips": {
+    "fuse-tick": {
+      "frames": [
+        0,
+        1,
+        2,
+        1
+      ],
+      "fps": 5
+    }
+  }
+}

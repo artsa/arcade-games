@@ -1,0 +1,30 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "clips": {
+    "idle": {
+      "frames": [
+        0
+      ],
+      "fps": 1
+    },
+    "walk": {
+      "frames": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "fps": 6
+    },
+    "dying": {
+      "frames": [
+        3,
+        4,
+        5,
+        5
+      ],
+      "fps": 6
+    }
+  }
+}
