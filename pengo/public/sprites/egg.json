@@ -1,18 +1,17 @@
 {
-  "frameWidth": 16,
-  "frameHeight": 16,
+  "frameWidth": 14,
+  "frameHeight": 14,
   "clips": {
     "idle": {
       "frames": [
-        0,
-        1
+        0
       ],
       "fps": 2
     },
     "death": {
       "frames": [
-        2,
-        3
+        1,
+        2
       ],
       "fps": 6
     }

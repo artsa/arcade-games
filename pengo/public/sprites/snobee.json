@@ -1,6 +1,6 @@
 {
-  "frameWidth": 16,
-  "frameHeight": 16,
+  "frameWidth": 14,
+  "frameHeight": 13,
   "clips": {
     "fly": {
       "frames": [
