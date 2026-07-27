@@ -1,6 +1,6 @@
 {
-  "frameWidth": 16,
-  "frameHeight": 16,
+  "frameWidth": 12,
+  "frameHeight": 12,
   "clips": {
     "move": {
       "frames": [
