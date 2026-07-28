@@ -1,4 +1,4 @@
-name: Blast Jack — Deploy to AWS (S3 + CloudFront)
+name: Carrot Hunter — Deploy to AWS (S3 + CloudFront)
 
 # Gated on repo secrets being configured — see bombjack/README.md for
 # the full list. Every deploy step below is skipped (not failed) when

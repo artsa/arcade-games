@@ -1,4 +1,4 @@
-name: Blast Jack — Deploy to GitHub Pages
+name: Carrot Hunter — Deploy to GitHub Pages
 
 # Primary, always-on deploy target — needs only the built-in
 # GITHUB_TOKEN and the repo's Settings → Pages source set to

@@ -2,8 +2,7 @@
 """One-off authoring tool: synthesizes placeholder SFX/music as MP3 files
 under public/audio/.
 
-These are original, simple synthesized tones composed for this project —
-not a transcription or recreation of any real Bomb Jack game's audio —
+These are original, simple synthesized tones composed for this project,
 meant as stand-ins until you add audio you have the rights to use. Swap
 any file here for your own without touching any code; see
 CONTRIBUTING.md.
@@ -106,11 +105,12 @@ def write_mp3(name, samples):
 
 
 def main():
-    write_mp3("bomb_pickup", notes([523, 659, 784], 0.06, volume=0.24, wave="triangle"))
-    write_mp3("gold_bomb", notes([523, 659, 784, 1046, 1318], 0.08, volume=0.3, wave="triangle", gap=0.005))
-    write_mp3("enemy_frozen", slide(700, 1400, 0.2, volume=0.24, wave="triangle"))
-    write_mp3("enemy_defeated", notes([784, 659, 880], 0.06, volume=0.26, wave="square"))
+    write_mp3("carrot_pickup", notes([523, 659, 784], 0.06, volume=0.24, wave="triangle"))
+    write_mp3("gold_carrot", notes([523, 659, 784, 1046, 1318], 0.08, volume=0.3, wave="triangle", gap=0.005))
+    write_mp3("robot_frozen", slide(700, 1400, 0.2, volume=0.24, wave="triangle"))
+    write_mp3("robot_defeated", notes([784, 659, 880], 0.06, volume=0.26, wave="square"))
     write_mp3("jump", slide(300, 520, 0.15, volume=0.22, wave="triangle"))
+    write_mp3("flap", slide(500, 700, 0.08, volume=0.16, wave="triangle"))
     write_mp3("life_lost", slide(440, 90, 0.5, volume=0.3, wave="square"))
     write_mp3(
         "round_clear",

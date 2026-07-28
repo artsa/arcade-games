@@ -1,6 +1,6 @@
-// "Game mode" per DESIGN.md §2: prefer the standalone home-screen app
-// (zero browser chrome); fall back to the Fullscreen API when running in
-// a regular browser tab. Identical to bomberman/'s gameMode.ts.
+// "Game mode": prefer the standalone home-screen app (zero browser
+// chrome); fall back to the Fullscreen API when running in a regular
+// browser tab.
 
 interface NavigatorStandalone extends Navigator {
   standalone?: boolean;

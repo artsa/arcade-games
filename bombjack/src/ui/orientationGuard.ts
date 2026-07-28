@@ -1,10 +1,10 @@
-/** Full-viewport "rotate your device" overlay for landscape-only play —
- * the inverse of bomberman/'s guard (this game is landscape-only, §2
- * DESIGN.md, since a wide screen of platforms needs the width). Fallback
- * for browsers/contexts that don't honor the manifest's orientation lock
- * (notably iOS Safari outside standalone mode). */
+/** Full-viewport "rotate your device" overlay for portrait-only play,
+ * matching the original vertical arcade-monitor layout this game is
+ * inspired by. Fallback for browsers/contexts that don't honor the
+ * manifest's orientation lock (notably iOS Safari outside standalone
+ * mode). */
 export class OrientationGuard {
-  private readonly mql = window.matchMedia("(orientation: portrait)");
+  private readonly mql = window.matchMedia("(orientation: landscape)");
 
   constructor(private readonly overlay: HTMLElement) {
     this.update();

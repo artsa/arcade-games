@@ -1,6 +1,6 @@
 import type { ScoreEntry, ScoreRepository } from "./scoreRepository";
 
-const QUEUE_KEY = "blastjack.scoreQueue.v1";
+const QUEUE_KEY = "carrothunter.scoreQueue.v1";
 
 /** Offline-safe decorator: `submitScore` always appends to a durable
  * local queue first, then tries to flush it against the inner
@@ -8,7 +8,7 @@ const QUEUE_KEY = "blastjack.scoreQueue.v1";
  * leaves the remainder queued for the next attempt (app start, next
  * submit, or an `online` event) — so a result earned while offline (or
  * while a future networked repository is unreachable) is never silently
- * lost. Identical behavior to bomberman/'s QueuedScoreRepository. */
+ * lost. */
 export class QueuedScoreRepository implements ScoreRepository {
   constructor(private readonly inner: ScoreRepository) {
     void this.flush();

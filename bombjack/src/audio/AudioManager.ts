@@ -1,11 +1,12 @@
 import type { GameEvent } from "../engine/GameEngine";
 
 const SFX_FILES = [
-  "bomb_pickup",
-  "gold_bomb",
-  "enemy_frozen",
-  "enemy_defeated",
+  "carrot_pickup",
+  "gold_carrot",
+  "robot_frozen",
+  "robot_defeated",
   "jump",
+  "flap",
   "life_lost",
   "round_clear",
   "game_over",
@@ -16,17 +17,17 @@ const SFX_FILES = [
 type SfxName = (typeof SFX_FILES)[number];
 
 const EVENT_SFX: Partial<Record<GameEvent["type"], SfxName>> = {
-  "jack-jumped": "jump",
-  "enemy-frozen": "enemy_frozen",
-  "enemy-defeated": "enemy_defeated",
+  "bunny-jumped": "jump",
+  "bunny-flapped": "flap",
+  "robots-frozen": "robot_frozen",
+  "robot-defeated": "robot_defeated",
   "life-lost": "life_lost",
   "round-won": "round_clear",
   "round-lost": "game_over",
 };
 
 /** Preloads all SFX + the background music loop, plays them on demand,
- * and honors the mute toggle. Structurally identical to bomberman/'s
- * AudioManager. */
+ * and honors the mute toggle. */
 export class AudioManager {
   private muted = false;
   private readonly sfx: Record<SfxName, HTMLAudioElement>;
@@ -59,13 +60,13 @@ export class AudioManager {
     void instance.play().catch(() => undefined);
   }
 
-  /** bomb-collected fires the "bomb_pickup" or "gold_bomb" sfx depending
-   * on its `gold` flag — handled separately from the simple event->sfx
-   * table above since one event type maps to two different sounds. */
+  /** carrot-collected fires the "carrot_pickup" or "gold_carrot" sfx
+   * depending on its `gold` flag — handled separately from the simple
+   * event->sfx table above since one event type maps to two sounds. */
   handleEvents(events: GameEvent[]): void {
     for (const event of events) {
-      if (event.type === "bomb-collected") {
-        this.playSfx(event.gold ? "gold_bomb" : "bomb_pickup");
+      if (event.type === "carrot-collected") {
+        this.playSfx(event.gold ? "gold_carrot" : "carrot_pickup");
         continue;
       }
       const sfx = EVENT_SFX[event.type];

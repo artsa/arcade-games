@@ -6,19 +6,23 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <title>Blast Jack</title>
+    <title>Carrot Hunter</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Sixtyfour&display=swap" rel="stylesheet" />
 
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-    <meta name="apple-mobile-web-app-title" content="Blast Jack" />
-    <meta name="theme-color" content="#0c0f1a" />
+    <meta name="apple-mobile-web-app-title" content="Carrot Hunter" />
+    <meta name="theme-color" content="#170f1e" />
     <link rel="apple-touch-icon" href="./sprites/icon-180.png" />
     <link rel="icon" type="image/png" href="./sprites/icon-192.png" />
 
     <meta
       name="description"
-      content="Blast Jack — a platform-hopping bomb-collecting arcade game for phone and iPad, landscape only."
+      content="Carrot Hunter — a platform-hopping carrot-collecting arcade game for phone and iPad, portrait only."
     />
   </head>
   <body>
@@ -29,8 +33,8 @@
         <button id="pause-button" class="icon-button floating" type="button" aria-label="Pause" hidden>II</button>
 
         <div id="overlay-title" class="overlay">
-          <h1>BLAST JACK</h1>
-          <p>Hop between platforms, collect every bomb, and dodge the patrol before they catch you.</p>
+          <h1>CARROT HUNTER</h1>
+          <p>Hop between platforms, collect every carrot, and dodge the robots before they catch you.</p>
           <table class="score-table" id="title-scores"></table>
           <p class="tap-hint" id="tap-to-play">Tap to Play</p>
         </div>
@@ -66,7 +70,7 @@
             <div class="keyboard-grid" id="keyboard-grid"></div>
             <img id="keyboard-cursor" class="keyboard-cursor" alt="" />
           </div>
-          <p class="tap-hint">Move Jack onto a letter · Jump to pick it</p>
+          <p class="tap-hint">Hop the bunny onto a letter · Jump to pick it</p>
         </div>
 
         <div id="overlay-leaderboard" class="overlay" hidden>
@@ -81,7 +85,7 @@
         </div>
 
         <div id="orientation-guard" class="orientation-guard" hidden>
-          <p>Rotate your device to landscape to play Blast Jack.</p>
+          <p>Rotate your device to portrait to play Carrot Hunter.</p>
         </div>
 
         <div id="controls">

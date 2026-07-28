@@ -2,10 +2,11 @@ import type { EnemyKind, EnemySpawn } from "../level/level";
 
 export type EnemyAnimState = "move" | "frozen";
 
-/** Both enemy archetypes (DESIGN.md §4.4) share this shape; GameEngine's
- * updateEnemy() branches on `kind` for the actual movement rule —
- * Striders patrol `[patrolMin, patrolMax]` on one platform, Flyers ignore
- * platforms and sine-wave across the whole level using `baseY`/`wavePhase`. */
+/** Both enemy archetypes — cute evil ground robots and flying robot
+ * drones — share this shape; GameEngine's updateEnemy() branches on
+ * `kind` for the actual movement rule: robots patrol
+ * `[patrolMin, patrolMax]` on one platform, drones ignore platforms and
+ * sine-wave across the whole level using `baseY`/`wavePhase`. */
 export class Enemy {
   x: number;
   y: number;
@@ -13,8 +14,8 @@ export class Enemy {
   alive = true;
   animState: EnemyAnimState = "move";
   animElapsedMs = 0;
-  /** > 0 while stunned by a gold-bomb freeze (DESIGN.md §4.3): the enemy
-   * holds still and can be touched for a bonus instead of costing a life. */
+  /** > 0 while stunned by a golden-carrot pickup: the enemy holds still
+   * and can be touched for a bonus instead of costing a life. */
   freezeRemainingMs = 0;
 
   readonly kind: EnemyKind;

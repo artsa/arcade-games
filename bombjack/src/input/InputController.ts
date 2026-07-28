@@ -16,10 +16,9 @@ const KEY_DIRECTIONS: Record<string, Direction> = {
 
 /** Floating virtual joystick + jump button (pointer events, so touch,
  * mouse, and stylus all work) plus a keyboard fallback for development.
- * Structurally identical to bomberman/'s InputController — the joystick
- * still reports the full 4-way direction (used to steer the initials
- * keyboard cursor, §5.1 DESIGN.md) even though gameplay only consumes
- * its left/right component. */
+ * The joystick always reports the full 4-way direction (used to steer
+ * the initials keyboard cursor) even though gameplay only consumes its
+ * left/right component. */
 export class InputController {
   private joystickActive = false;
   private joystickPointerId: number | null = null;

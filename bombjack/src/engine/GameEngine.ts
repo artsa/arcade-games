@@ -1,8 +1,8 @@
-import { Bomb } from "../entities/Bomb";
+import { Carrot } from "../entities/Carrot";
 import { Enemy } from "../entities/Enemy";
-import { JACK_HALF_WIDTH, JACK_HEIGHT, Jack } from "../entities/Jack";
+import { BUNNY_HALF_WIDTH, BUNNY_HEIGHT, Bunny } from "../entities/Bunny";
 import { directionToDx, Direction, type InputState } from "../input/types";
-import { BOMB_SPOTS, ENEMY_SPAWNS, JACK_SPAWN, PLATFORMS } from "../level/level";
+import { BUNNY_SPAWN, CARROT_SPOTS, ENEMY_SPAWNS, PLATFORMS } from "../level/level";
 import { LEVEL_WIDTH, LEVEL_HEIGHT } from "../level/types";
 import type { ScoreEntry, ScoreRepository } from "../persistence/scoreRepository";
 import type { SettingsRepository } from "../persistence/settingsRepository";
@@ -12,10 +12,11 @@ import { KEYBOARD_COLS, KEYBOARD_ROWS, keyAt } from "./keyboardLayout";
 export type GameState = "title" | "countdown" | "playing" | "win" | "lose" | "initials" | "leaderboard";
 
 export type GameEvent =
-  | { type: "jack-jumped" }
-  | { type: "bomb-collected"; x: number; y: number; points: number; gold: boolean }
-  | { type: "enemy-frozen" }
-  | { type: "enemy-defeated"; x: number; y: number }
+  | { type: "bunny-jumped" }
+  | { type: "bunny-flapped" }
+  | { type: "carrot-collected"; x: number; y: number; points: number; gold: boolean }
+  | { type: "robots-frozen" }
+  | { type: "robot-defeated"; x: number; y: number }
   | { type: "life-lost" }
   | { type: "round-won" }
   | { type: "round-lost" };
@@ -27,13 +28,13 @@ export class GameEngine {
   state: GameState = "title";
   paused = false;
 
-  jack: Jack = new Jack(JACK_SPAWN);
+  bunny: Bunny = new Bunny(BUNNY_SPAWN);
   enemies: Enemy[] = [];
-  bombs: Bomb[] = [];
+  carrots: Carrot[] = [];
 
   score = 0;
   lives = DIFFICULTY.lives;
-  ordinaryBombsCollected = 0;
+  ordinaryCarrotsCollected = 0;
   elapsedPlayMs = 0;
   countdownRemainingMs = 0;
   lastRunScore = 0;
@@ -64,26 +65,25 @@ export class GameEngine {
     return drained;
   }
 
-  get bombsRemaining(): number {
-    return this.bombs.filter((b) => !b.collected).length;
+  get carrotsRemaining(): number {
+    return this.carrots.filter((c) => !c.collected).length;
   }
 
   // ------------------------------------------------------------- flow ---
 
-  /** No name-entry screen exists anywhere in this app — unlike
-   * bomberman/'s GameEngine, "Tap to Play" goes straight to the
-   * countdown (DESIGN.md §5.1 / §9). */
+  /** There is no name-entry screen anywhere in this app — "Tap to Play"
+   * goes straight to the countdown. */
   startNewGame(): void {
     this.beginCountdown();
   }
 
   private beginCountdown(): void {
-    this.jack = new Jack(JACK_SPAWN);
+    this.bunny = new Bunny(BUNNY_SPAWN);
     this.enemies = ENEMY_SPAWNS.map((spawn) => new Enemy(spawn));
-    this.bombs = BOMB_SPOTS.map((spot) => new Bomb(spot));
+    this.carrots = CARROT_SPOTS.map((spot) => new Carrot(spot));
     this.score = 0;
     this.lives = DIFFICULTY.lives;
-    this.ordinaryBombsCollected = 0;
+    this.ordinaryCarrotsCollected = 0;
     this.elapsedPlayMs = 0;
     this.pendingOutcome = null;
     this.countdownRemainingMs = DIFFICULTY.countdownMs;
@@ -201,15 +201,15 @@ export class GameEngine {
     const dtSec = dtMs / 1000;
 
     if (worldLive) {
-      this.updateJack(dtSec, input);
-      if (this.jack.invulnerableMs > 0) this.jack.invulnerableMs = Math.max(0, this.jack.invulnerableMs - dtMs);
+      this.updateBunny(dtSec, input);
+      if (this.bunny.invulnerableMs > 0) this.bunny.invulnerableMs = Math.max(0, this.bunny.invulnerableMs - dtMs);
       for (const enemy of this.enemies) this.updateEnemy(enemy, dtSec, dtMs);
-      this.checkBombPickup();
+      this.checkCarrotPickup();
       this.checkEnemyContact();
       this.checkOutcome();
       this.elapsedPlayMs += dtMs;
     }
-    this.jack.animElapsedMs += dtMs;
+    this.bunny.animElapsedMs += dtMs;
 
     if (this.pendingOutcome) {
       this.outcomeDelayMs -= dtMs;
@@ -222,53 +222,66 @@ export class GameEngine {
     }
   }
 
-  private updateJack(dtSec: number, input: InputState): void {
-    const jack = this.jack;
-    if (!jack.alive) return;
+  /** Ground takeoff vs. mid-air ear flap (see difficulty.ts for the
+   * glide-tuning rationale): the very first jump-button press while
+   * grounded launches the bunny at the strong `jumpVelocity`; every
+   * subsequent press while still airborne is a weaker `flapVelocity`
+   * kick that resets vertical speed upward again, so rapidly repeated
+   * presses can keep the bunny aloft — and drifting sideways at
+   * `moveSpeed` — for as long as the player keeps flapping. */
+  private updateBunny(dtSec: number, input: InputState): void {
+    const bunny = this.bunny;
+    if (!bunny.alive) return;
 
     const dx = directionToDx(input.direction);
-    jack.vx = dx * DIFFICULTY.moveSpeed;
-    if (dx !== 0) jack.facing = dx > 0 ? "right" : "left";
+    bunny.vx = dx * DIFFICULTY.moveSpeed;
+    if (dx !== 0) bunny.facing = dx > 0 ? "right" : "left";
 
-    if (input.jumpPressed && jack.onGround) {
-      jack.vy = DIFFICULTY.jumpVelocity;
-      jack.onGround = false;
-      jack.setAnim("jump");
-      this.events.push({ type: "jack-jumped" });
+    if (input.jumpPressed) {
+      if (bunny.onGround) {
+        bunny.vy = DIFFICULTY.jumpVelocity;
+        bunny.onGround = false;
+        bunny.setAnim("jump");
+        this.events.push({ type: "bunny-jumped" });
+      } else {
+        bunny.vy = DIFFICULTY.flapVelocity;
+        bunny.setAnim("flap");
+        this.events.push({ type: "bunny-flapped" });
+      }
     }
 
-    const prevBottom = jack.y;
-    jack.vy += DIFFICULTY.gravity * dtSec;
-    jack.x += jack.vx * dtSec;
-    jack.wrapHorizontal();
-    jack.y += jack.vy * dtSec;
+    const prevBottom = bunny.y;
+    bunny.vy += DIFFICULTY.gravity * dtSec;
+    bunny.x += bunny.vx * dtSec;
+    bunny.wrapHorizontal();
+    bunny.y += bunny.vy * dtSec;
 
     let landed = false;
-    if (jack.vy >= 0) {
+    if (bunny.vy >= 0) {
       for (const platform of PLATFORMS) {
-        if (jack.x + JACK_HALF_WIDTH < platform.x || jack.x - JACK_HALF_WIDTH > platform.x + platform.width) continue;
-        if (prevBottom <= platform.y && jack.y >= platform.y) {
-          jack.y = platform.y;
-          jack.vy = 0;
+        if (bunny.x + BUNNY_HALF_WIDTH < platform.x || bunny.x - BUNNY_HALF_WIDTH > platform.x + platform.width) continue;
+        if (prevBottom <= platform.y && bunny.y >= platform.y) {
+          bunny.y = platform.y;
+          bunny.vy = 0;
           landed = true;
           break;
         }
       }
     }
-    jack.onGround = landed;
-    if (jack.y > LEVEL_HEIGHT + JACK_HEIGHT) {
+    bunny.onGround = landed;
+    if (bunny.y > LEVEL_HEIGHT + BUNNY_HEIGHT) {
       // Safety clamp — shouldn't happen given the full-width floor platform.
-      jack.y = LEVEL_HEIGHT;
-      jack.vy = 0;
-      jack.onGround = true;
+      bunny.y = LEVEL_HEIGHT;
+      bunny.vy = 0;
+      bunny.onGround = true;
     }
 
     if (!landed) {
-      jack.setAnim("jump");
+      bunny.setAnim(bunny.animState === "flap" ? "flap" : "jump");
     } else if (dx !== 0) {
-      jack.setAnim("walk");
+      bunny.setAnim("walk");
     } else {
-      jack.setAnim("idle");
+      bunny.setAnim("idle");
     }
   }
 
@@ -282,8 +295,8 @@ export class GameEngine {
       return;
     }
 
-    if (enemy.kind === "strider") {
-      enemy.x += enemy.direction * DIFFICULTY.striderSpeed * dtSec;
+    if (enemy.kind === "robot") {
+      enemy.x += enemy.direction * DIFFICULTY.robotSpeed * dtSec;
       if (enemy.x <= enemy.patrolMin) {
         enemy.x = enemy.patrolMin;
         enemy.direction = 1;
@@ -292,56 +305,56 @@ export class GameEngine {
         enemy.direction = -1;
       }
     } else {
-      enemy.x += DIFFICULTY.flyerSpeed * dtSec;
+      enemy.x += DIFFICULTY.droneSpeed * dtSec;
       if (enemy.x > LEVEL_WIDTH) enemy.x -= LEVEL_WIDTH;
       const t = this.elapsedPlayMs / 1000;
-      enemy.y = enemy.baseY + Math.sin(t * DIFFICULTY.flyerFrequencyHz * Math.PI * 2 + enemy.wavePhase) * DIFFICULTY.flyerAmplitude;
+      enemy.y = enemy.baseY + Math.sin(t * DIFFICULTY.droneFrequencyHz * Math.PI * 2 + enemy.wavePhase) * DIFFICULTY.droneAmplitude;
     }
   }
 
-  private checkBombPickup(): void {
-    if (!this.jack.alive) return;
-    for (const bomb of this.bombs) {
-      if (bomb.collected) continue;
-      const dx = bomb.x - this.jack.x;
-      const dy = bomb.y - (this.jack.y - JACK_HEIGHT / 2);
+  private checkCarrotPickup(): void {
+    if (!this.bunny.alive) return;
+    for (const carrot of this.carrots) {
+      if (carrot.collected) continue;
+      const dx = carrot.x - this.bunny.x;
+      const dy = carrot.y - (this.bunny.y - BUNNY_HEIGHT / 2);
       if (Math.hypot(dx, dy) > PICKUP_RADIUS) continue;
 
-      bomb.collected = true;
-      if (bomb.gold) {
-        this.score += DIFFICULTY.goldBombScore;
+      carrot.collected = true;
+      if (carrot.gold) {
+        this.score += DIFFICULTY.goldCarrotScore;
         for (const enemy of this.enemies) {
           if (enemy.alive) {
             enemy.freezeRemainingMs = DIFFICULTY.freezeDurationMs;
             enemy.setAnim("frozen");
           }
         }
-        this.events.push({ type: "bomb-collected", x: bomb.x, y: bomb.y, points: DIFFICULTY.goldBombScore, gold: true });
-        this.events.push({ type: "enemy-frozen" });
+        this.events.push({ type: "carrot-collected", x: carrot.x, y: carrot.y, points: DIFFICULTY.goldCarrotScore, gold: true });
+        this.events.push({ type: "robots-frozen" });
       } else {
         const points = Math.min(
-          DIFFICULTY.ordinaryBombScoreCap,
-          DIFFICULTY.ordinaryBombBaseScore + DIFFICULTY.ordinaryBombScoreStep * this.ordinaryBombsCollected,
+          DIFFICULTY.ordinaryCarrotScoreCap,
+          DIFFICULTY.ordinaryCarrotBaseScore + DIFFICULTY.ordinaryCarrotScoreStep * this.ordinaryCarrotsCollected,
         );
-        this.ordinaryBombsCollected += 1;
+        this.ordinaryCarrotsCollected += 1;
         this.score += points;
-        this.events.push({ type: "bomb-collected", x: bomb.x, y: bomb.y, points, gold: false });
+        this.events.push({ type: "carrot-collected", x: carrot.x, y: carrot.y, points, gold: false });
       }
     }
   }
 
   private checkEnemyContact(): void {
-    if (!this.jack.alive || this.jack.invulnerableMs > 0) return;
+    if (!this.bunny.alive || this.bunny.invulnerableMs > 0) return;
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
-      const dx = enemy.x - this.jack.x;
-      const dy = enemy.y - (this.jack.y - JACK_HEIGHT / 2);
+      const dx = enemy.x - this.bunny.x;
+      const dy = enemy.y - (this.bunny.y - BUNNY_HEIGHT / 2);
       if (Math.hypot(dx, dy) > ENEMY_HIT_RADIUS) continue;
 
       if (enemy.frozen) {
         enemy.alive = false;
-        this.score += DIFFICULTY.frozenEnemyScore;
-        this.events.push({ type: "enemy-defeated", x: enemy.x, y: enemy.y });
+        this.score += DIFFICULTY.frozenRobotScore;
+        this.events.push({ type: "robot-defeated", x: enemy.x, y: enemy.y });
       } else {
         this.loseLife();
       }
@@ -353,26 +366,26 @@ export class GameEngine {
     this.lives -= 1;
     this.events.push({ type: "life-lost" });
     if (this.lives <= 0) {
-      this.jack.alive = false;
-      this.jack.setAnim("dying");
+      this.bunny.alive = false;
+      this.bunny.setAnim("dying");
       this.pendingOutcome = "lose";
       this.outcomeDelayMs = 700;
       return;
     }
-    this.jack.x = JACK_SPAWN.x;
-    this.jack.y = JACK_SPAWN.y;
-    this.jack.vx = 0;
-    this.jack.vy = 0;
-    this.jack.onGround = true;
-    this.jack.invulnerableMs = DIFFICULTY.respawnInvulnerableMs;
+    this.bunny.x = BUNNY_SPAWN.x;
+    this.bunny.y = BUNNY_SPAWN.y;
+    this.bunny.vx = 0;
+    this.bunny.vy = 0;
+    this.bunny.onGround = true;
+    this.bunny.invulnerableMs = DIFFICULTY.respawnInvulnerableMs;
   }
 
   private checkOutcome(): void {
     if (this.pendingOutcome) return;
-    if (this.bombsRemaining === 0) {
+    if (this.carrotsRemaining === 0) {
       this.pendingOutcome = "win";
       this.outcomeDelayMs = 600;
-      this.jack.setAnim("win-pose");
+      this.bunny.setAnim("win-pose");
     }
   }
 }

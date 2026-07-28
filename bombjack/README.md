@@ -1,35 +1,42 @@
-# Blast Jack
+# Carrot Hunter
 
-A single-page, installable PWA platform-hopping bomb-collecting arcade
-game (a *Bomb Jack*-style clone), built for touch play on a phone or
-iPad in **landscape orientation only**, with a floating joystick and
-jump button overlaid on top of the game canvas. See
+A single-page, installable Progressive Web App: a platform-hopping
+carrot-collecting arcade game starring a fluffy bunny, built for touch
+play on a phone or iPad in **portrait orientation only**, with a floating
+joystick and jump button overlaid on top of the game canvas. See
 [DESIGN.md](./DESIGN.md) for the full design rationale and
 [CONTRIBUTING.md](./CONTRIBUTING.md) for the development workflow.
 
 ## How to play
 
-Collect every bomb on the screen without running out of lives.
+Collect every carrot on the screen without running out of lives.
 
 - **Move** — drag the on-screen joystick (bottom-left), or use arrow
-  keys/A-D on a keyboard. You can steer left/right in mid-air too, not
-  just on the ground.
-- **Jump** — tap the jump button (bottom-right), or press Space. Jack's
-  jump always rises to the same height (no double jump), but you can
-  freely redirect where it lands while airborne.
-- **Bombs** — walk into one to collect it. Ordinary bombs score more the
-  more you've already collected this run; 2 special gold bombs are worth
-  a flat bonus and freeze every enemy for 6 seconds — touch a frozen
-  enemy for extra points instead of losing a life.
-- **3 lives.** Touching a live (non-frozen) enemy costs one and respawns
-  you at the start with a moment of invulnerability. Clear all 20 bombs
-  to win; run out of lives and it's game over.
+  keys/A-D on a keyboard. You can steer left and right in mid-air too,
+  not just on the ground.
+- **Jump and glide** — tap the jump button (bottom-right), or press
+  Space. The first press from the ground is a full jump; pressing again
+  while already airborne makes the bunny flap her ears instead, giving
+  her a little extra lift. Tap it rapidly and repeatedly while airborne
+  to chain flaps into a long, gentle glide — done well, you can cross
+  the entire screen while losing only a couple of bunny-heights of
+  height.
+- **Carrots** — walk (or fly) into one to collect it. Ordinary carrots
+  score more the more you've already collected this run. A few carrots
+  float in open air just beneath a platform — too high to reach with a
+  single jump, they're only reachable by flapping for extra height or
+  gliding in from the side. 2 special golden carrots are worth a flat
+  bonus and stun every robot on screen for 6 seconds — touch a stunned
+  robot for extra points instead of losing a life.
+- **3 lives.** Touching a robot that isn't stunned costs one and
+  respawns you at the start with a moment of invulnerability. Collect
+  all 20 carrots to win; run out of lives and it's game over.
 - **High score entry:** there's no name-entry screen — if your final
-  score makes the top 5, you'll pick 3 initials by moving Jack around an
-  on-screen letter grid (steer + jump to pick a letter, same controls as
-  the game itself).
-- Landscape only — rotate back to landscape if you see the "please
-  rotate your device" prompt.
+  score makes the top 5, you'll pick 3 initials by moving the bunny
+  around an on-screen letter grid (steer + jump to pick a letter, the
+  same controls as the game itself).
+- Portrait only — rotate back to portrait if you see the "please rotate
+  your device" prompt.
 
 ## Running it locally
 
@@ -69,16 +76,15 @@ static host works; this repo automates four of them via
 ### GitHub Pages (primary, always-on)
 
 Deploys automatically on every push to the default branch that touches
-`bombjack/**`, via `.github/workflows/bombjack-deploy-github-pages.yml`.
-Needs no secrets — just the built-in `GITHUB_TOKEN` and the repo's
-Settings → Pages source set to "GitHub Actions". Served at
-`https://<user>.github.io/arcade-games/bombjack/`.
+this game's files, via `.github/workflows/bombjack-deploy-github-pages.yml`.
+Needs no secrets — just the built-in `GITHUB_TOKEN` and the repository's
+Settings → Pages source set to "GitHub Actions".
 
 ### AWS (S3 + CloudFront)
 
 `.github/workflows/bombjack-deploy-aws.yml` syncs `dist/` to an S3
 bucket and invalidates a CloudFront distribution — **skipped
-automatically** unless these repo secrets are set:
+automatically** unless these repository secrets are set:
 
 | Secret | Purpose |
 |---|---|
@@ -100,22 +106,20 @@ deploy dist` — **skipped automatically** unless these are set:
 ### Codeberg Pages (free, EU-based)
 
 [Codeberg](https://codeberg.org) is a German non-profit (Codeberg e.V.)
-offering permanent free static-site hosting from a git repo — see
-DESIGN.md §8 for the survey of other European hosts that came up short
-on a genuine free tier.
+offering permanent free static-site hosting from a git repository.
 
 `.github/workflows/bombjack-deploy-codeberg.yml` pushes `dist/` to a
-`pages` branch of a mirrored Codeberg repo — **skipped automatically**
-unless both of these are set:
+`pages` branch of a mirrored Codeberg repository — **skipped
+automatically** unless both of these are set:
 
 | Secret | Purpose |
 |---|---|
-| `CODEBERG_TOKEN` | a Codeberg access token with push rights to the mirror repo |
-| `CODEBERG_REPO` | the mirror repo, as `owner/repo` |
+| `CODEBERG_TOKEN` | a Codeberg access token with push rights to the mirror repository |
+| `CODEBERG_REPO` | the mirror repository, as `owner/repo` |
 
 Without them, deploy manually instead:
 
 1. Build: `npm run build`.
-2. Push the contents of `dist/` to a `pages` branch of a Codeberg repo
-   (see [Codeberg Pages' docs](https://docs.codeberg.org/codeberg-pages/)).
+2. Push the contents of `dist/` to a `pages` branch of a Codeberg
+   repository (see [Codeberg Pages' docs](https://docs.codeberg.org/codeberg-pages/)).
 3. The site is served at `https://<user>.codeberg.page/<repo>/`.

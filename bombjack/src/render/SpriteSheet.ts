@@ -10,8 +10,7 @@ export interface SpriteSheetData {
 }
 
 /** Loads a pixel-art sprite sheet PNG + its JSON frame/clip metadata
- * (see CONTRIBUTING.md for the on-disk format). Identical loader to
- * bomberman/'s — no format changes needed for this game. */
+ * (see CONTRIBUTING.md for the on-disk format). */
 export class SpriteSheet {
   private readonly columns: number;
 

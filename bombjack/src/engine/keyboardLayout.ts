@@ -1,7 +1,7 @@
 /** Layout for the post-game initials virtual keyboard (DESIGN.md §5.1):
  * a 9×3 grid of every letter plus a DEL tile, shared between GameEngine
  * (which owns the cursor/selection state) and ui/VirtualKeyboard.ts
- * (which renders it and positions the Jack-sprite cursor). */
+ * (which renders it and positions the bunny-sprite cursor). */
 export const KEYBOARD_ROWS = 3;
 export const KEYBOARD_COLS = 9;
 

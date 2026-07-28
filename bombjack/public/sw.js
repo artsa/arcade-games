@@ -1,35 +1,34 @@
 // Hand-written service worker (no Workbox — keeps the dependency
-// footprint at Vite + TypeScript only, per DESIGN.md §3). Precaches the
-// known static assets (which keep stable filenames since Vite copies
-// public/ verbatim) on install, then caches every other same-origin GET
-// response (the hashed JS/CSS bundle files) the first time it's fetched,
-// so the game is fully playable offline after one visit.
+// footprint at Vite + TypeScript only). Precaches the known static
+// assets (which keep stable filenames since Vite copies public/ as-is)
+// on install, then caches every other same-origin GET response (the
+// hashed JS/CSS bundle files) the first time it's fetched, so the game
+// is fully playable offline after one visit.
 
-const CACHE_VERSION = "blastjack-v1";
+const CACHE_VERSION = "carrothunter-v1";
 
 const STATIC_ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./sprites/jack.png",
-  "./sprites/jack.json",
-  "./sprites/jack-cursor.png",
+  "./sprites/bunny.png",
+  "./sprites/bunny.json",
+  "./sprites/bunny-cursor.png",
   "./sprites/enemy.png",
   "./sprites/enemy.json",
-  "./sprites/bomb.png",
-  "./sprites/bomb.json",
+  "./sprites/carrot.png",
+  "./sprites/carrot.json",
   "./sprites/platform.png",
   "./sprites/platform.json",
-  "./sprites/keyboard-font.png",
-  "./sprites/keyboard-font.json",
   "./sprites/icon-180.png",
   "./sprites/icon-192.png",
   "./sprites/icon-512.png",
-  "./audio/bomb_pickup.mp3",
-  "./audio/gold_bomb.mp3",
-  "./audio/enemy_frozen.mp3",
-  "./audio/enemy_defeated.mp3",
+  "./audio/carrot_pickup.mp3",
+  "./audio/gold_carrot.mp3",
+  "./audio/robot_frozen.mp3",
+  "./audio/robot_defeated.mp3",
   "./audio/jump.mp3",
+  "./audio/flap.mp3",
   "./audio/life_lost.mp3",
   "./audio/round_clear.mp3",
   "./audio/game_over.mp3",

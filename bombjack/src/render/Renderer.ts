@@ -1,15 +1,16 @@
 import type { GameEngine, GameEvent } from "../engine/GameEngine";
 import { formatScore, formatCountdown } from "../engine/scoring";
-import { JACK_HEIGHT } from "../entities/Jack";
+import { BUNNY_HEIGHT } from "../entities/Bunny";
 import { PLATFORMS } from "../level/level";
 import { LEVEL_WIDTH, LEVEL_HEIGHT } from "../level/types";
 import { SpriteSheet } from "./SpriteSheet";
 
-const SHEET_NAMES = ["jack", "enemy", "bomb", "platform"] as const;
+const SHEET_NAMES = ["bunny", "enemy", "carrot", "platform"] as const;
+const HUD_FONT = "'Sixtyfour', monospace";
 
-const JACK_DRAW_SIZE = 22;
+const BUNNY_DRAW_SIZE = 22;
 const ENEMY_DRAW_SIZE = 18;
-const BOMB_DRAW_SIZE = 11;
+const CARROT_DRAW_SIZE = 11;
 const PLATFORM_TILE = 16;
 const PLATFORM_THICKNESS = 8;
 
@@ -75,8 +76,8 @@ export class Renderer {
   handleEvents(events: GameEvent[]): void {
     for (const event of events) {
       switch (event.type) {
-        case "bomb-collected":
-          this.burst(event.x, event.y, event.gold ? "#ffd23f" : "#4dd0ff", event.gold ? 10 : 5);
+        case "carrot-collected":
+          this.burst(event.x, event.y, event.gold ? "#ffd23f" : "#ff9f5a", event.gold ? 10 : 5);
           this.floatText(event.x, event.y, `+${event.points}`, event.gold ? "#ffd23f" : "#eef3ff");
           if (event.gold) {
             this.goldPulseMs = 500;
@@ -84,7 +85,7 @@ export class Renderer {
             this.shakeMagnitude = 3;
           }
           break;
-        case "enemy-defeated":
+        case "robot-defeated":
           this.burst(event.x, event.y, "#ff9d9d", 6);
           this.floatText(event.x, event.y, "+300", "#ff9d9d");
           break;
@@ -131,9 +132,9 @@ export class Renderer {
     }
 
     this.drawPlatforms();
-    this.drawBombs(engine);
+    this.drawCarrots(engine);
     this.drawEnemies(engine);
-    this.drawJack(engine);
+    this.drawBunny(engine);
     this.drawParticles();
     this.drawFloatingTexts();
 
@@ -187,12 +188,12 @@ export class Renderer {
     }
   }
 
-  private drawBombs(engine: GameEngine): void {
-    for (const bomb of engine.bombs) {
-      if (bomb.collected) continue;
-      const x = bomb.x - BOMB_DRAW_SIZE / 2;
-      const y = bomb.y - BOMB_DRAW_SIZE / 2;
-      this.drawSprite("bomb", bomb.clipName(), this.totalMs, x, y, BOMB_DRAW_SIZE);
+  private drawCarrots(engine: GameEngine): void {
+    for (const carrot of engine.carrots) {
+      if (carrot.collected) continue;
+      const x = carrot.x - CARROT_DRAW_SIZE / 2;
+      const y = carrot.y - CARROT_DRAW_SIZE / 2;
+      this.drawSprite("carrot", carrot.clipName(), this.totalMs, x, y, CARROT_DRAW_SIZE);
     }
   }
 
@@ -205,12 +206,12 @@ export class Renderer {
     }
   }
 
-  private drawJack(engine: GameEngine): void {
-    const { jack } = engine;
-    if (jack.invulnerableMs > 0 && Math.floor(this.totalMs / 90) % 2 === 0) return;
-    const x = jack.x - JACK_DRAW_SIZE / 2;
-    const y = jack.y - JACK_HEIGHT * 1.3;
-    this.drawSprite("jack", jack.clipName(), jack.animElapsedMs, x, y, JACK_DRAW_SIZE);
+  private drawBunny(engine: GameEngine): void {
+    const { bunny } = engine;
+    if (bunny.invulnerableMs > 0 && Math.floor(this.totalMs / 90) % 2 === 0) return;
+    const x = bunny.x - BUNNY_DRAW_SIZE / 2;
+    const y = bunny.y - BUNNY_HEIGHT * 1.3;
+    this.drawSprite("bunny", bunny.clipName(), bunny.animElapsedMs, x, y, BUNNY_DRAW_SIZE);
   }
 
   private drawParticles(): void {
@@ -231,7 +232,7 @@ export class Renderer {
     for (const t of this.floatingTexts) {
       ctx.globalAlpha = Math.max(0, t.lifeMs / t.maxLifeMs);
       ctx.fillStyle = t.color;
-      ctx.font = `${Math.max(8, Math.floor(9 * this.scale))}px monospace`;
+      ctx.font = `${Math.max(8, Math.floor(9 * this.scale))}px ${HUD_FONT}`;
       const { px, py } = this.worldToPx(t.x, t.y);
       ctx.fillText(t.text, px, py);
     }
@@ -245,7 +246,7 @@ export class Renderer {
     const { ctx } = this;
     const pad = Math.floor(8 * this.scale);
     ctx.save();
-    ctx.font = `${Math.max(10, Math.floor(11 * this.scale))}px monospace`;
+    ctx.font = `${Math.max(10, Math.floor(11 * this.scale))}px ${HUD_FONT}`;
     ctx.textBaseline = "top";
     ctx.fillStyle = "rgba(0,0,0,0.45)";
     ctx.fillRect(0, 0, this.canvas.width, Math.floor(16 * this.scale));
@@ -253,9 +254,9 @@ export class Renderer {
     ctx.fillStyle = "#ffe08a";
     ctx.fillText(`★ ${formatScore(engine.score)}`, pad, pad);
 
-    ctx.fillStyle = "#4dd0ff";
+    ctx.fillStyle = "#ff9f5a";
     ctx.textAlign = "center";
-    ctx.fillText(`💣 ${engine.bombsRemaining} left`, this.canvas.width / 2, pad);
+    ctx.fillText(`🥕 ${engine.carrotsRemaining} left`, this.canvas.width / 2, pad);
 
     ctx.fillStyle = "#ff9d9d";
     ctx.textAlign = "right";
@@ -264,7 +265,7 @@ export class Renderer {
 
     if (engine.state === "countdown") {
       ctx.textAlign = "center";
-      ctx.font = `${Math.floor(28 * this.scale)}px monospace`;
+      ctx.font = `${Math.floor(28 * this.scale)}px ${HUD_FONT}`;
       ctx.fillStyle = "#ffffff";
       ctx.fillText(formatCountdown(engine.countdownRemainingMs), this.canvas.width / 2, this.canvas.height / 2 - 20 * this.scale);
       ctx.textAlign = "left";

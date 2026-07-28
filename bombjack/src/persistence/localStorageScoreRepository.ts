@@ -1,6 +1,6 @@
 import type { ScoreEntry, ScoreRepository } from "./scoreRepository";
 
-const STORAGE_KEY = "blastjack.leaderboard.v1";
+const STORAGE_KEY = "carrothunter.leaderboard.v1";
 const TOP_N = 5;
 
 export class LocalStorageScoreRepository implements ScoreRepository {

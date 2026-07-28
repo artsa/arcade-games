@@ -4,7 +4,7 @@ import { Direction, type InputState } from "../input/types";
 import { isStandalone, requestFullscreenIfNeeded } from "./gameMode";
 import { VirtualKeyboard } from "./VirtualKeyboard";
 
-const HOME_HINT_DISMISSED_KEY = "blastjack.homeHintDismissed.v1";
+const HOME_HINT_DISMISSED_KEY = "carrothunter.homeHintDismissed.v1";
 
 function el<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -77,8 +77,8 @@ export class UIController {
   }
 
   /** Lets the joystick (any of its 4 directions) + jump button drive the
-   * initials virtual keyboard — moving the Jack cursor one grid cell per
-   * direction press, and picking whichever letter it's standing on. */
+   * initials virtual keyboard — moving the bunny cursor one grid cell
+   * per direction press, and picking whichever letter it's standing on. */
   handleInitialsInput(input: InputState): void {
     if (this.engine.state !== "initials") {
       this.prevInitialsDirection = null;

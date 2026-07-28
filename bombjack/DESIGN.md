@@ -1,4 +1,4 @@
-# Blast Jack — Design Document
+# Carrot Hunter — Design Document
 
 Status: **Implemented** (v1 — see [README.md](./README.md) for how to
 play/run/deploy, [CONTRIBUTING.md](./CONTRIBUTING.md) for the dev
@@ -6,26 +6,28 @@ workflow). This document is kept as a record of the design decisions
 behind the implementation; it may drift from the code over time — the
 code is the source of truth for exact behavior.
 
-A single-page, installable PWA reimplementation of the classic
-platform-hopping bomb-collecting arcade formula (Tehkan's 1984 *Bomb
-Jack*): one screen full of platforms, a floaty fixed-arc jump you can
-steer mid-air, bombs to collect in sequence, and patrol enemies to
-dodge. Built to reuse this repo's existing conventions — see
-`bomberman/` (Bomb Boy) — for the tech stack, project layout, sprite/
-audio format, PWA plumbing, persistence pattern, and deploy workflows.
+Carrot Hunter is a single-page, installable Progressive Web App: a
+platform-hopping, carrot-collecting arcade game starring a fluffy bunny
+who hops and glides between platforms, gathering every carrot on screen
+while dodging a patrol of cute evil robots — all on one tall, portrait
+screen inspired by the vertical arcade-monitor layout of classic
+platform-collector games from the 1980s.
 
 ## 1. Tech stack & project layout
 
-Identical stack and conventions to `bomberman/`, so this project stays
-copy-paste-consistent for whoever builds the next game in this repo:
-
 - **Stack:** Vite + TypeScript 7 on Node 24, rendering via HTML5 Canvas
-  2D. No UI framework — the HUD and the game world are drawn on the
-  canvas; the handful of DOM overlays (title, pause, initials entry,
-  game over, leaderboard) are plain elements styled with plain CSS,
-  wired up with vanilla TypeScript/DOM APIs.
-- **No backend.** Fully static SPA, deployable to any static host, fully
-  playable offline once installed (§3).
+  2D. There is no UI framework — the HUD and the game world are drawn
+  directly on the canvas every frame; the handful of DOM overlays
+  (title, pause, initials entry, game over, leaderboard) are plain HTML
+  elements styled with plain CSS and wired up with vanilla TypeScript/DOM
+  APIs. This keeps the dependency footprint to just Vite + TypeScript,
+  in service of a fast start time (no framework to parse or hydrate
+  before the title screen can render) and keeps the codebase simple to
+  read end to end.
+- **No backend.** The whole game is a fully static single-page app —
+  plain HTML/CSS/JS/image/audio files after building — deployable to any
+  static file host, and fully playable offline once a player has visited
+  it once (see §3).
 - **Repo layout:**
   ```
   /bombjack/
@@ -38,301 +40,355 @@ copy-paste-consistent for whoever builds the next game in this repo:
     tsconfig.json
     index.html
     src/
-      main.ts             composition root
-      engine/             GameEngine (state machine + tick loop), difficulty, scoring
-      level/              Platform layout + fixed-arena definition (§4.1)
-      entities/           Jack (player), Enemy, Bomb, physics helper
-      input/              joystick + jump-button + keyboard input handling
-      render/             Canvas renderer + sprite-sheet loader (same loader as bomberman/)
-      audio/              AudioManager (SFX + music + mute)
-      ui/                 title/pause/win/lose/leaderboard screens + the initials
-                          virtual keyboard (§5.1), gameMode, orientationGuard
-      persistence/        ports + localStorage adapters + offline queue (§7)
-      sw-register.ts       service worker registration
+      main.ts             composition root — wires every module together and runs the frame loop
+      engine/             GameEngine (state machine + physics + tick loop), difficulty constants, scoring, the initials keyboard layout
+      level/              the fixed platform layout, carrot positions, and enemy spawn table
+      entities/           Bunny (player), Enemy (both robot archetypes), Carrot
+      input/              the floating joystick + jump button, plus a keyboard fallback for development
+      render/             the canvas renderer and the sprite-sheet loader
+      audio/              sound-effect and music playback, with a mute toggle
+      ui/                 the DOM overlays (title/pause/win/lose/leaderboard), the initials virtual keyboard, standalone/fullscreen handling, and the portrait-only rotate-device guard
+      persistence/         the leaderboard/settings storage layer (see §7)
+      sw-register.ts       registers the offline service worker on load
     public/
-      sprites/            pixel-art sheets (PNG) + animation metadata (JSON), icons,
-                          the 8-bit letter-font sheet used by the initials keyboard
-      audio/              compressed placeholder sound files
+      sprites/            32×32 pixel-art sheets (PNG) + animation metadata (JSON) for every character/object, plus app icons
+      audio/              placeholder sound files (see §6.2)
       manifest.webmanifest
-      sw.js               hand-written precache/cache-first service worker
+      sw.js               hand-written offline-caching service worker (see §3)
     tools/
-      generate_sprites.py, generate_audio.py   one-off authoring scripts
+      generate_sprites.py, generate_audio.py   one-off scripts that generated the placeholder art/audio (see CONTRIBUTING.md)
   ```
-- `/README.md` (repo root) is updated with a row linking to this game.
+- The repo root `README.md` links to this game alongside any other games
+  in the same repository.
 
 ### 1.1 Naming
 
-The user-facing brand is **"Blast Jack"** — used in the manifest `name`,
-the HUD, and this game's `README.md` title — to avoid using Tehkan/
-Tecmo's registered **"Bomb Jack"** trademark for the in-app/store-facing
-name (the same reasoning `bomberman/` applied to avoid Konami's
-"Bomberman" trademark). The folder itself stays `bombjack/` (an internal
-working name, not shown to players); the player character is referred to
-as **Jack** throughout the code and UI.
+The player-facing title is **"Carrot Hunter"** — used in the manifest
+`name`, the browser tab title, the title screen, and this game's
+`README.md`. The project folder itself is named `bombjack/`, an internal
+working name left over from this game's origin as a reinterpretation of
+a classic 1980s platform-and-collect arcade formula; it is never shown
+to players.
 
 ## 2. Target platform & layout
 
-- **Primary target:** phone and iPad, **landscape orientation only**,
-  touch input. Also playable on desktop with a keyboard for development.
-- **Deliberate deviation from `bomberman/`'s portrait lock:** Bomb Jack's
-  defining trait is a wide screen of platforms spread across the full
-  width, with horizontal screen-wrap — a portrait layout would cramp the
-  platform layout into an unplayably narrow strip. `manifest.webmanifest`
-  sets `"orientation": "landscape"`, and `orientationGuard.ts` shows a
+- **Primary target:** phone and iPad, **portrait orientation only**,
+  touch input. Also fully playable on desktop with a keyboard, for
+  development and testing.
+- **Why portrait:** the game's platform layout is a tall, narrow tower —
+  one wide floor with progressively smaller platforms stepping up on
+  alternating sides toward a single platform at the very top — matching
+  the vertical arcade-monitor layout of the classic platform-and-collect
+  games this design draws on. A wide, landscape screen would badly
+  compress that tower; portrait is the layout the level was designed
+  for. `manifest.webmanifest` sets `"orientation": "portrait"` (locking
+  the orientation when launched as an installed standalone app on
+  platforms that honor it), **and** `ui/orientationGuard.ts` shows a
   full-viewport "rotate your device" overlay whenever
-  `window.matchMedia('(orientation: portrait)')` matches (the inverse
-  condition of `bomberman/`'s guard). Gameplay is paused while the
-  overlay is up.
-- **Layout:** same full-bleed-canvas convention as `bomberman/` — the
-  canvas fills the entire viewport, HUD (score, lives, bomb progress) is
-  drawn directly on the canvas, and the joystick (bottom-left, left/right
-  only — no vertical axis needed since jumping has its own button) and
-  jump button (bottom-right) float as semi-transparent DOM overlays on
-  top of it. A small floating pause icon (top-right) is the only other
-  persistent DOM control.
-- **Canvas scaling:** the world is simulated in a fixed virtual
-  resolution (`WORLD_W × WORLD_H`, §4.1) and letterboxed to fit the
-  viewport at the largest integer-friendly scale that preserves aspect
-  ratio (device-pixel-ratio aware, `image-rendering: pixelated`),
-  recalculated on resize/orientation change — the same idea as
-  `bomberman/`'s tile-size fit, generalized from a tile grid to a
-  continuous pixel world.
-- **"Game mode":** identical mechanism to `bomberman/` — installable Web
-  App Manifest (`display: "standalone"`) plus a Fullscreen API fallback
-  on first tap (`ui/gameMode.ts`, reused verbatim).
+  `window.matchMedia('(orientation: landscape)')` matches — the fallback
+  for browsers/contexts that don't honor the manifest lock (notably iOS
+  Safari outside of standalone/installed mode). Gameplay is paused while
+  that overlay is showing.
+- **Layout:** the canvas fills the entire viewport. The HUD (score,
+  lives remaining, carrots remaining) is drawn directly on the canvas,
+  not as a separate DOM bar, so the play field is the entire screen. A
+  floating joystick (bottom-left) and a jump button (bottom-right) are
+  semi-transparent, absolutely-positioned DOM elements layered on top of
+  the canvas in its lower portion, so they read as a touch overlay rather
+  than separate UI chrome below the game. A small semi-transparent pause
+  icon (top-right, floating) is the only other persistent DOM control.
+- **Canvas scaling:** the game world is simulated at a fixed virtual
+  resolution, **200×300** pixel units (a 2:3 portrait aspect ratio), and
+  is letterboxed to fit any real viewport at the largest scale that
+  preserves that aspect ratio, recalculated on resize/orientation
+  change. The canvas is rendered at device-pixel-ratio resolution with
+  `image-rendering: pixelated`, so pixel art stays crisp at any zoom
+  level.
+- **"Game mode" — hiding the browser chrome:** a Web App Manifest
+  (`display: "standalone"`) plus `apple-mobile-web-app-capable` lets a
+  player "Add to Home Screen" for a chrome-free standalone app (a
+  one-time dismissible hint on the title screen prompts this when the
+  game isn't already running standalone); a Fullscreen API call on the
+  first tap is the fallback for players who just open the URL in a
+  regular browser tab.
 
 ### 2.1 Controls
 
 | Input | Action |
 |---|---|
-| Joystick (touch, bottom-left, floating over canvas; horizontal axis only) | Move left/right, and steers Jack's arc while airborne |
-| Jump button (touch, bottom-right, floating over canvas) | Jump (only while grounded — no double jump, §4.2) |
+| Joystick (touch, bottom-left, floating over canvas) | Move left/right, and steers the bunny's horizontal drift while airborne |
+| Jump button (touch, bottom-right, floating over canvas) | Jump from the ground, or flap the bunny's ears to gain lift while already airborne (§4.2) |
 | Arrow keys / A-D (keyboard) | Move left/right |
-| Space (keyboard) | Jump |
-| Pause icon (top-right, floating) | Opens pause overlay |
-| Same joystick + jump button (initials entry screen) | Move the Jack cursor around the letter grid / pick the highlighted letter — §5.1 |
+| Space (keyboard) | Jump / flap |
+| Pause icon (top-right, floating) | Opens the pause overlay |
+| Same joystick + jump button (initials entry screen) | Move the bunny cursor around the letter grid / pick the highlighted letter — §5.1 |
 
-Controls are implemented with pointer events, exactly like
-`bomberman/`'s `InputController`, minus the vertical joystick axis
-(unused here — the *y*-axis reads at all times but the engine only ever
-consumes `dx`).
+Controls are implemented with pointer events (`pointerdown`/`pointermove`/
+`pointerup`), so touch, mouse, and stylus input all work identically. The
+joystick reports the full 4-way direction at all times (used to steer
+the initials-entry cursor, §5.1) even though ordinary gameplay only ever
+reads its left/right component.
 
 ### 2.2 Design priorities
 
-Same three priorities as `bomberman/`, applied to this game's mechanics:
+Three explicit priorities shape every implementation choice in this
+document:
 
 - **Simplicity** — one fixed platform layout, one difficulty tier (a
-  constants table, not a tier system), a single playthrough per run
-  (collect every bomb or run out of lives) rather than looping waves.
-- **Graphical finesse within that simplicity** — screen shake on life
-  loss, a screen-wide color pulse + particle burst when the gold bomb is
-  grabbed, floating "+points" text on every pickup, and a squash-and-
-  stretch on Jack's jump arc — all still plain Canvas 2D primitives and
-  sprite frames.
-- **Fast start time** — no framework, small sprite sheets, a precaching
-  service worker, no blocking preloads before the title screen renders.
+  plain constants table, not a tier system), and a single playthrough
+  per run (collect every carrot, or run out of lives) rather than
+  looping waves of increasing difficulty.
+- **Graphical finesse within that simplicity** — a brief screen shake on
+  life loss, a screen-wide color pulse plus a particle burst when a
+  golden carrot is grabbed, floating "+points" text on every pickup, and
+  a squash on landing — all still drawn with plain Canvas 2D primitives
+  and sprite frames rather than a heavier rendering engine.
+- **Fast start time** — no framework, a small number of small sprite
+  sheets, a service worker that precaches every asset on first visit so
+  every later load (including the very first paint) needs no network
+  round trip, and no blocking preloads before the title screen can
+  render.
 
 ## 3. Offline & installability
 
-Identical approach to `bomberman/`: `manifest.webmanifest` (`display:
-"standalone"`, `orientation: "landscape"`, icons at 180/192/512), a
-hand-written `public/sw.js` (precache-on-install, cache-first fetch,
-stale-cache cleanup on activate — no Workbox), and `src/sw-register.ts`
-registering it on load. Fully playable offline after the first visit.
+- `manifest.webmanifest` declares `name: "Carrot Hunter"`,
+  `display: "standalone"`, `orientation: "portrait"`, and icons at
+  180/192/512px.
+- `public/sw.js` is a hand-written service worker (no Workbox or other
+  build-time service-worker tooling — keeping the dependency footprint
+  at just Vite + TypeScript): on `install` it precaches every built asset
+  (JS/CSS/HTML/sprite/audio file) under a versioned cache name; on
+  `fetch` it serves cache-first with a network fallback; on `activate`
+  it deletes any stale cache from a previous build. This means the game
+  is **fully playable offline** after the very first visit.
+- `src/sw-register.ts` registers the worker on load and listens for
+  updates, so a new build is picked up the next time the game launches.
 
 ## 4. Core mechanics
 
 ### 4.1 World & platforms (fixed layout, one difficulty tier for v1)
 
-- The world is simulated in a fixed virtual resolution, **320×180**
-  pixel units (16:9, matching the landscape-only lock), letterboxed to
-  fit any real viewport.
-- **10 fixed one-way platforms** at staggered heights (a "wedding cake"
-  arrangement typical of the genre: a wide platform along the floor, then
-  progressively narrower platforms stepping up on alternating sides,
-  plus two short floating platforms near the top) — defined as plain
-  `{x, y, width}` rects in `level/level.ts`, the same "just a constants
-  table, not a level-loading system" choice `bomberman/` made for its
-  arena.
-- **One-way collision:** a platform is only solid when Jack is moving
-  downward and his feet are at or above the platform's surface that
-  frame — he can freely jump up through a platform from below and land
-  on top of it, matching the genre's platform feel.
-- **Horizontal screen-wrap:** walking (or flying, for enemies) off the
-  left edge reappears on the right and vice versa; there are no side
-  walls.
-- **Spawns:** Jack starts centered on the floor platform. Enemies spawn
-  spread across the mid-height platforms.
-- Because the layout is fixed (no per-run randomization, unlike
-  `bomberman/`'s arena), every run plays the identical platform shape —
-  intentional, since the genre's replay value comes from enemy/bomb
-  positioning and player skill, not maze variety.
+- The world is simulated in a fixed virtual resolution, **200×300**
+  pixel units, letterboxed to fit any real viewport (§2).
+- **10 fixed one-way platforms**, arranged as a tall "wedding cake"
+  tower: a wide floor spans the full width at the bottom; above it, a
+  pair of platforms on the left and right; above that, one wide platform
+  centered; then another left/right pair, narrower; another centered
+  platform, narrower still; another left/right pair, smaller yet; and
+  finally a single small platform at the very top. Platform positions
+  and widths are plain literals in `src/level/level.ts` — not a
+  level-loading system — since v1 ships exactly one layout.
+- **One-way collision:** a platform is only solid when the bunny is
+  moving downward and her feet are at or above that platform's surface
+  during that frame — she can freely jump straight up through a platform
+  from below and land on top of it once she rises past it, which is what
+  lets a single jump (or a flap-assisted glide, §4.2) reach the next
+  tier up.
+- **Horizontal screen-wrap:** walking (or flying) off the left edge of
+  the screen reappears on the right edge, and vice versa; there are no
+  side walls anywhere in the level.
+- **Spawn point:** the bunny always starts centered on the floor.
+  Enemies spawn at fixed positions on the middle platforms (§4.4).
+- The layout is not randomized between runs — every playthrough starts
+  from the identical platform shape and carrot/enemy placement.
+  Replayability comes from the player's own skill and route choice
+  (which order to collect carrots in, when to risk a robot to reach a
+  flight-only carrot, and so on), not from level variety.
 
-### 4.2 Jack's movement — fixed-arc jump, steerable mid-air
+### 4.2 The bunny's movement — jumping, and gliding by flapping her ears
 
-This is the genre's signature mechanic, carried over faithfully:
+This is the game's signature mechanic:
 
-- Jack accelerates left/right up to a max ground speed while grounded.
-- Pressing jump while grounded launches Jack upward at a **fixed initial
-  velocity** — the jump's height and total airtime are therefore always
-  the same, **there is no variable jump height and no double jump**.
-- **While airborne, horizontal input still fully steers Jack** (same
-  acceleration/max-speed as on the ground) — only gravity affects
-  vertical velocity once airborne. This is what makes the genre's
-  jump feel different from a typical platformer: you commit to a fixed
-  arc but can freely redirect where it lands.
-- Landing on any platform (or the floor) resets to grounded state,
-  enabling the next jump.
+- The bunny accelerates left/right up to a fixed maximum ground speed
+  while standing on a platform.
+- Pressing the jump button while grounded launches her upward at a
+  **fixed initial velocity** (`DIFFICULTY.jumpVelocity` in
+  `src/engine/difficulty.ts`) — every ground-to-air takeoff rises to the
+  same height and takes the same amount of time to reach its apex.
+  **While airborne, horizontal input still fully steers her** at the
+  same speed as on the ground; only gravity affects her vertical
+  velocity between button presses.
+- **Pressing the jump button again while she's already airborne makes
+  her flap her ears instead of taking off again** — this resets her
+  vertical velocity to a smaller upward value
+  (`DIFFICULTY.flapVelocity`), weaker than the initial ground takeoff but
+  still a genuine upward kick. A single flap alone only shaves a little
+  height off the fall that would otherwise happen; but **pressing the
+  button rapidly and repeatedly** — flapping again every time gravity has
+  only just started to pull her back down — keeps resetting her upward
+  velocity before she loses much altitude at all, letting her sustain a
+  long, gentle glide across the screen while still moving horizontally
+  at full speed.
+- **Tuning target:** `DIFFICULTY.flapVelocity` and `DIFFICULTY.gravity`
+  in `src/engine/difficulty.ts` are calibrated so that a player who taps
+  the jump button roughly **6-7 times per second** while airborne can
+  glide the bunny horizontally across the entire width of the screen
+  while losing only **about two bunny-heights of altitude** in total —
+  verified empirically by simulating that tap rate and measuring the net
+  altitude change over a full-width horizontal traversal. Both constants
+  (along with `moveSpeed`, which sets how fast that horizontal crossing
+  happens) live in one small, clearly commented table specifically so
+  this glide feel can be re-tuned without touching any other code — see
+  CONTRIBUTING.md for the exact re-tuning workflow. Landing on any
+  platform (or the floor) immediately resets her to grounded, ending the
+  glide and re-arming a full-strength jump.
 
-### 4.3 Bombs & scoring
+### 4.3 Carrots & scoring
 
-- **20 bombs** are placed at fixed positions across the platforms (on
-  top of platform surfaces), collected by touching them, in whatever
-  order the player reaches them.
-- **18 are ordinary bombs:** each renders identically (a simple
-  blue-flame idle/sparkle clip) and scores `100 + 20 × (ordinary bombs
-  already collected this run)`, capped at `500` — so early pickups are
-  cheap and the streak pays off more as the level clears out.
-- **2 are gold bombs**, at fixed positions on the level (not randomized,
-  and not tied to pickup order) — rendered with a distinct glowing gold
-  clip from the start, so the player can see and route toward them.
-  Collecting one is worth a flat `1000`-point bonus and triggers a
-  **6-second enemy freeze**: every currently-alive enemy stops moving
-  and its sprite swaps to a stunned look; touching a frozen enemy
-  removes it and adds `300` bonus points instead of costing a life.
-  Enemies not touched during the freeze simply resume their normal
-  patrol once it ends.
-- **Win condition:** all 20 bombs are collected. There is no timer
-  (unlike `bomberman/`) and no "hurry up" mechanic — the genre's
-  original pace is score-and-survival, not a countdown.
+- **20 carrots** are placed at fixed positions across the level,
+  collected by touching them. **16 sit on top of a platform**, reachable
+  by ordinary jumping and walking. **4 float in open air directly
+  beneath a platform**, positioned higher above the nearest platform a
+  player could jump from than a single unassisted jump can reach — these
+  are reachable *only* by chaining at least one ear-flap (§4.2) to gain
+  the extra height, whether by flapping straight up or by gliding in
+  sideways from a nearby platform while airborne.
+- Collecting carrots **scores an amount that escalates with how many
+  ordinary carrots have already been collected this run**: each is worth
+  `100 + 20 × (ordinary carrots already collected)`, capped at `500` —
+  so the first few carrots are worth little and the value climbs as the
+  level clears out, rewarding a full clear over cherry-picking easy ones.
+- **2 of the 20 carrots are golden carrots**, at fixed positions (not
+  randomized, and not tied to collection order) — rendered with a
+  distinctly glowing gold look so a player can spot and route toward
+  them. Collecting a golden carrot is worth a flat `1000`-point bonus and
+  **stuns every robot currently on screen for 6 seconds**: each stunned
+  robot holds still and switches to a dazed look; touching a stunned
+  robot removes it and adds a further `300` bonus points instead of
+  costing a life. Any robot not touched before the stun wears off simply
+  resumes its normal patrol.
+- **Win condition:** collect all 20 carrots. There is no timer and no
+  "hurry up" mechanic — the pace of the game is about careful
+  platforming and route-finding, not racing a clock.
 
 ### 4.4 Enemies & lives
 
-- **3 lives.** Touching a live (non-frozen) enemy costs a life: Jack
-  respawns at the level's start position with a brief (1.5s) flicker of
-  invulnerability, and play continues with all remaining bombs, enemy
-  positions, and score untouched. Losing the third life ends the run
-  (`lose` state).
-- **Two enemy archetypes**, matching the original's mix of ground and
-  air threats without needing a full pathfinding system:
-  - **Strider** — patrols back and forth along one platform's width,
-    reversing at the platform's edges (or the level's own edges, for the
-    floor platform).
-  - **Flyer** — floats in a gentle sine-wave path across the full level
-    height and width, ignoring platform collision (it visually passes
-    over/through them), wrapping at the screen edges like Jack does.
-- **3 enemies to start** (2 Striders + 1 Flyer) — a single difficulty
-  tier for v1, tuned via `engine/difficulty.ts`'s constants, the same
-  "no tier system" choice `bomberman/` made.
+- **3 lives.** Touching a robot that isn't currently stunned costs a
+  life: the bunny respawns at the level's starting position on the floor
+  with a brief (1.5-second) flicker of invulnerability, and play
+  continues with every remaining carrot, every enemy's current position,
+  and the current score untouched. Losing the third life ends the run.
+- **Two enemy types**, giving a mix of ground and air threats:
+  - **Ground robot** — a boxy little robot that patrols back and forth
+    along one platform's width, reversing direction at that platform's
+    edges.
+  - **Robot drone** — a small flying robot aircraft that floats in a
+    gentle side-to-side sine-wave path across the full height and width
+    of the level, ignoring platform collision entirely (it visually
+    passes over and through them) and wrapping at the screen edges just
+    like the bunny does.
+- **3 enemies to start** (2 ground robots, 1 drone) — one difficulty
+  tier for v1, tuned via the constants in `src/engine/difficulty.ts`.
 
 ## 5. Game flow / screens
 
-1. **Title screen:** game title, "Tap to Play" (also triggers the
-   Fullscreen API fallback), top-5 leaderboard, brief control hint, and
-   — if not already running standalone — a one-time dismissible "Add to
-   Home Screen" hint.
+1. **Title screen:** the game's title, "Tap to Play" (which also
+   triggers the Fullscreen API fallback, §2), a top-5 leaderboard, a
+   brief control hint, and — if the game isn't already running
+   standalone — a one-time dismissible "Add to Home Screen" hint.
 2. **Countdown ("Ready?"):** a brief 3-2-1 freeze before enemies and
-   physics start.
-3. **Gameplay screen:** full-bleed canvas. HUD (score, lives, bombs
-   remaining) is drawn on the canvas itself; joystick, jump button, and
-   the pause icon float on top of it (§2).
+   physics start, so a run never begins the instant the screen appears.
+3. **Gameplay screen:** the full-bleed canvas, with the HUD (score,
+   lives, carrots remaining) drawn on the canvas itself; the joystick,
+   jump button, and pause icon float on top of it (§2).
 4. **Pause overlay:** Resume / Restart / Mute Toggle / Quit to Title.
-5. **Win screen** (all bombs collected): final score shown.
-6. **Game over screen** (lives exhausted): final score shown.
-7. **Initials entry** (only shown when the run's score makes the top 5)
+5. **Win screen** (all carrots collected): the final score is shown.
+6. **Game over screen** (all lives lost): the final score is shown.
+7. **Initials entry** (shown only when the run's score makes the top 5)
    — §5.1.
-8. **Leaderboard:** shown after initials entry (or directly from the
-   title screen), top 5 scores with initials.
+8. **Leaderboard:** shown after initials entry, or reachable directly
+   from the title screen — the top 5 scores with initials.
 
-### 5.1 Initials entry — no name-entry screen, ever
+### 5.1 Initials entry — no name-entry screen, ever, and no letter sprites
 
-This is the one deliberate flow change from `bomberman/`, per this
-project's brief:
+There is **no name-entry screen anywhere in this app** — not on first
+run, not ever. The game's state machine goes directly from the title
+screen to the countdown; no player name is ever asked for or stored, and
+the settings storage layer (§7) holds nothing but the mute preference.
 
-- **There is no name-entry screen anywhere in the app** — not on first
-  run, not ever. `GameEngine`'s state machine has no `nameEntry` state
-  at all (`bomberman/`'s `GameEngine` has `title → nameEntry →
-  countdown → …`; this one goes straight `title → countdown → …`). No
-  player name is asked for or stored; `SettingsRepository` here only
-  ever holds the mute preference.
-- Initials are captured **exactly once, after a run ends**, and only
-  when the run's score would make the top 5 — same qualifying-score gate
-  as `bomberman/`'s clear-time gate, just compared as "higher is
-  better" instead of "faster is better".
-- **The entry mechanism itself is new:** instead of an up/down
-  letter-cycling wheel, the screen shows a **9×3 grid of every letter
-  A–Z plus a DEL tile**, laid out in an 8-bit pixel font (§6.1), and
-  **the Jack sprite itself is the cursor** — the same character the
-  player just finished platforming with. The joystick/arrow keys move
-  Jack one grid cell at a time (wrapping at the grid's edges, Pac-Man-
-  tunnel style); the jump button/Space "picks" whichever letter Jack is
-  currently standing on, appending it to the 3-letter slot display (or,
-  on the DEL tile, erasing the last picked letter). The screen advances
-  to the leaderboard automatically once all 3 slots are filled.
-- This reuses the exact same input model as gameplay (steer + a single
-  action button) instead of introducing a distinct up/down/confirm
-  scheme, so the transition from "just finished platforming" to
-  "picking your initials by moving Jack around" feels continuous rather
-  than like a different, more old-fashioned UI bolted on.
-- Implementation: `ui/VirtualKeyboard.ts` owns the DOM grid (27 absolutely-
-  laid-out cells, each showing one glyph from the 8-bit letter-font
-  sprite sheet via CSS `background-position`) and animates the cursor
-  `<img>` (Jack's idle sprite frame) to the selected cell's position with
-  a short CSS transition, so the cursor visibly *hops* cell to cell
-  rather than snapping. `GameEngine` owns the actual state (`keyboardCursor:
-  {row, col}`, `initialsBuffer: string[]`) — `VirtualKeyboard` is a pure
-  view over it, same "engine owns state, UI syncs to it" split
-  `bomberman/`'s `UIController` uses throughout.
+Initials are captured **exactly once, after a run ends**, and only when
+the run's score would make the top 5 — the same score-based gate used
+for the leaderboard itself. The entry screen shows a **9×3 grid of every
+letter A-Z plus a delete tile**, and **the bunny herself is the cursor**
+— the same character the player was just controlling. The joystick/arrow
+keys move her one grid cell at a time (wrapping at the grid's edges);
+the jump button/Space "picks" whichever letter she's currently standing
+on, appending it to a 3-letter display (or, on the delete tile, erasing
+the last picked letter). The screen advances to the leaderboard
+automatically once all 3 letters are chosen.
+
+The letters themselves are set in the **Sixtyfour** Google Font (loaded
+via `<link>` tags in `index.html`) rather than drawn as pixel-art letter
+sprites — its blocky, geometric glyphs already read as retro/8-bit style
+text on their own, so no image asset is needed for them at all. The same
+font is used for every other piece of text in the game — headings,
+buttons, the score tables, and the on-canvas HUD/countdown text — so the
+whole game reads as one consistent visual style rather than mixing a
+pixel font for some text and a system font for the rest.
+
+Implementation: `src/ui/VirtualKeyboard.ts` owns the DOM grid (27 plain
+text cells, one per letter) and animates the cursor `<img>` (the bunny's
+idle sprite frame) to the selected cell's position with a short CSS
+transition, so the cursor visibly hops from cell to cell rather than
+snapping instantly. `GameEngine` owns the actual state (`keyboardCursor:
+{row, col}`, `initialsBuffer: string[]`) — `VirtualKeyboard` is a pure
+view over that state, refreshed every frame the initials screen is
+active.
 
 ## 6. Visual & audio style
 
-### 6.1 Visual — 32×32 pixel-art sprites, edge-to-edge, plus an 8-bit letter font
+### 6.1 Visual — 32×32 pixel-art sprites, edge-to-edge, plus a real display font for text
 
-- Same sprite-sheet format as `bomberman/`: one PNG strip + one JSON
-  clip-metadata file per entity, loaded by the same `render/
-  SpriteSheet.ts` (copied verbatim — no format changes needed). Frames
-  are **32×32px**, art filling the frame edge-to-edge.
-- **Required clips:** Jack needs `idle-{left,right}`, `walk-{left,right}`,
-  `jump-{left,right}`, `dying`, `win-pose`; enemies need `<kind>-move`
-  and `<kind>-frozen` for both Striders and Flyers (frozen used during
-  the freeze window, §4.3); ordinary bombs get one blue-flame idle/
-  sparkle clip, gold bombs a separate glowing gold clip; platforms get a
-  static `idle` tile clip.
-- **The initials keyboard's letters are their own sprite sheet**
-  (`public/sprites/keyboard-font.png` + `.json`): 27 frames (A–Z + a DEL
-  glyph) at a **16×16** chunky pixel-grid resolution — deliberately
-  coarser than the 32×32 gameplay sprites so each letterform reads as
-  visibly blocky "8-bit" pixels once scaled up by the browser with
-  `image-rendering: pixelated` to the on-screen cell size, rather than
-  looking like a normal anti-aliased font. This is the concrete answer to
-  the "letters must be in 8-bit style" requirement: real chunky-pixel
-  glyphs, not a monospace font pretending to be retro.
-- **Original pixel art**, generated programmatically
-  (`tools/generate_sprites.py`), not extracted from or modeled on any
-  real Bomb Jack assets — avoiding any copyright/trademark concern with
-  Tehkan/Tecmo's original.
-- **Juice:** a brief squash on landing, a small particle sparkle on every
-  bomb pickup (color matching that bomb's tier), a screen-wide gold pulse
-  + particle burst on the gold bomb, and a short invulnerability flicker
-  on respawn after a life loss.
+- Every sprite sheet is one PNG strip of equal-size frames plus one JSON
+  file describing the frame size and named animation clips, loaded at
+  runtime by `src/render/SpriteSheet.ts`. Frames are **32×32px**, with
+  the art filling the frame edge-to-edge (no padding or dead space) —
+  chosen for a bold, readable look at the small on-screen sizes a phone
+  screen renders tiles at.
+- **Required animation clips:** the bunny needs `idle-{left,right}`,
+  `walk-{left,right}`, `jump-{left,right}`, `flap-{left,right}` (the
+  ear-flapping glide pose, §4.2), `dying`, and `win-pose`; each enemy
+  kind needs a `<kind>-move` and a `<kind>-frozen` clip (used during the
+  golden-carrot stun, §4.3); ordinary carrots need one `idle` clip,
+  golden carrots a separate glowing `gold` clip; platforms need a static
+  `idle` tile clip.
+- **No text is ever drawn from a sprite sheet.** All text — titles,
+  buttons, score tables, and the score/lives/carrots-remaining HUD drawn
+  on the canvas — is set in the Sixtyfour Google Font (see §5.1); there
+  is no letter/number sprite sheet anywhere in this project.
+- **Original pixel art**, generated programmatically by
+  `tools/generate_sprites.py` — not extracted from or modeled on any
+  existing game's actual assets.
+- **Juice, within a simple Canvas 2D renderer:** a brief screen shake on
+  losing a life, small radiating particle bursts on carrot pickups and
+  defeated robots, a screen-wide golden pulse when a golden carrot is
+  grabbed, floating "+points" text on every pickup, and a brief
+  invulnerability flicker after respawning from a life loss.
 
 ### 6.2 Audio
 
-Same approach as `bomberman/`: SFX + background music + mute toggle,
-persisted via `SettingsRepository`; **original synthesized placeholder
-audio** (`tools/generate_audio.py`, numpy + `lameenc`, no ffmpeg
-dependency) — simple tones/noise bursts, not modeled on any real Bomb
-Jack audio. MP3 format for Safari/iPadOS compatibility.
-
-**File list** (`public/audio/`): `bomb_pickup`, `gold_bomb`,
-`enemy_frozen`, `enemy_defeated`, `jump`, `life_lost`, `round_clear`,
-`game_over`, `keyboard_move`, `keyboard_pick`, `background` (looping).
+- **Sound effects, background music, and a mute toggle**, with the mute
+  preference persisted via the settings storage layer (§7).
+- **Placeholder audio:** every audio file is an **original synthesized
+  placeholder sound** (`tools/generate_audio.py`, using `numpy` for
+  waveform synthesis and `lameenc` for MP3 encoding — no `ffmpeg`
+  dependency needed) — simple tones and noise bursts, meant as
+  stand-ins until real audio is added. Swap any file under `public/
+  audio/` for your own without touching any code.
+- **Format:** MP3 (`.mp3`), chosen specifically because it's universally
+  supported including on Safari/iPadOS, unlike Ogg Vorbis.
+- **File list** (`public/audio/`): `carrot_pickup`, `gold_carrot`,
+  `robot_frozen`, `robot_defeated`, `jump`, `flap`, `life_lost`,
+  `round_clear`, `game_over`, `keyboard_move`, `keyboard_pick`,
+  `background` (looping).
 
 ## 7. Persistence — ports & adapters
 
-Same pattern as `bomberman/`, adapted for score-based (not time-based)
-ranking and with no player-name field at all (since there's no name
-entry, §5.1):
+Leaderboard and settings persistence is built as a **port (interface) +
+adapter** pair, plus an **offline-safe queueing decorator** — not a
+direct `localStorage` call scattered through the game code — so that a
+future move to a networked/remote leaderboard is a drop-in swap rather
+than a rewrite:
 
 - **Port** — `src/persistence/scoreRepository.ts`:
   ```ts
@@ -343,56 +399,96 @@ entry, §5.1):
     submitScore(entry: ScoreEntry): Promise<void>;
   }
   ```
+  (declared `async` from day one, even though the localStorage adapter is
+  synchronous under the hood, so a future network adapter can slot in
+  later without changing any call site).
 - **Adapter (v1)** — `localStorageScoreRepository.ts`: reads/writes a
   JSON blob under one localStorage key, sorted descending by score and
   truncated to the top 5.
-- **`QueuedScoreRepository` decorator** — identical offline-safe queueing
-  behavior to `bomberman/`'s (append-then-flush, first failure stops
-  that pass and leaves the remainder queued), so a networked
-  `RestScoreRepository` could be introduced later with zero game-code
-  changes.
-- **`SettingsRepository`** — same port/adapter shape, but stores **only**
-  the mute preference (no `playerName`, since no name is ever collected).
-- `main.ts` composes the adapters and injects the ports into
-  `GameEngine`/UI, exactly like `bomberman/`.
+- **`QueuedScoreRepository` decorator** wraps whichever adapter is
+  configured: `submitScore` first appends to a durable local queue, then
+  attempts to flush it in order against the inner repository; the first
+  failure during a flush stops that pass and leaves the remainder queued
+  for the next attempt (next app start, next submit, or the browser's
+  `online` event). Since the v1 inner adapter is localStorage and
+  effectively never fails, this is invisible in practice today — but it
+  means a future networked repository (same port, network calls instead
+  of localStorage) could be introduced later with zero changes to game
+  code, and a result earned while offline is never silently lost.
+- **`SettingsRepository`** (same port/adapter shape) stores nothing but
+  the mute preference — there is no player-name field anywhere, since
+  there is no name-entry screen (§5.1).
+- A small composition point in `main.ts` constructs the adapters, wraps
+  the score adapter in `QueuedScoreRepository`, and injects both into
+  `GameEngine` — the rest of the codebase only ever imports the
+  `ScoreRepository`/`SettingsRepository` interfaces, never a concrete
+  adapter directly.
+- **Submitting a score and refreshing the leaderboard are sequenced
+  carefully:** `GameEngine` awaits the score submission and the
+  subsequent leaderboard refetch *before* switching to the "leaderboard"
+  state, rather than firing the submission off and switching state
+  immediately — otherwise the leaderboard screen could render from a
+  stale (pre-submission) score list on the very first frame it appears,
+  since the UI only re-reads the score list once per state transition.
 
 ## 8. Deployment
 
-Identical to `bomberman/`: `vite build` produces a static bundle,
-deployable anywhere. `bombjack/README.md` documents the same four
-targets, automated via `.github/workflows/bombjack-*.yml` (copied from
-`bomberman-*.yml` and re-pointed at this game's folder/project name):
-GitHub Pages (primary, always-on, no secrets needed), AWS (S3 +
-CloudFront, secret-gated), Cloudflare Pages (secret-gated), Codeberg
-Pages (free EU host, token-gated). Same action versions/runner
-(`ubuntu-24.04`, `actions/checkout@v7`, `actions/setup-node@v7` on Node
-24, etc.) as `bomberman/`'s workflows, for consistency across this repo.
+The build output (`vite build`) is a plain static bundle — any static
+host works. `README.md` documents four deploy targets, automated via
+this repo's `.github/workflows/bombjack-*.yml` files:
+
+1. **GitHub Pages — primary, always-on target.** Needs only the
+   built-in `GITHUB_TOKEN`; deploys on every push to the default branch
+   that touches this game's folder.
+2. **AWS (S3 + CloudFront).** Gated on `AWS_ACCESS_KEY_ID` /
+   `AWS_SECRET_ACCESS_KEY` / `S3_BUCKET` (+ region/distribution id)
+   being set as repository secrets — the workflow's deploy step is
+   skipped, not failed, until they are.
+3. **Cloudflare Pages.** Gated on `CLOUDFLARE_API_TOKEN` /
+   `CLOUDFLARE_ACCOUNT_ID`.
+4. **Codeberg Pages — a free, EU-based static host.** Gated on
+   `CODEBERG_TOKEN`; a manual `git push` fallback is documented in
+   README.md for anyone who'd rather not add that secret.
+
+Every workflow runs on `ubuntu-24.04` with current action major versions
+at time of writing: `actions/checkout@v7`, `actions/setup-node@v7` (Node
+24), `actions/configure-pages@v6`, `actions/upload-pages-artifact@v5`,
+`actions/deploy-pages@v5`, `aws-actions/configure-aws-credentials@v6`,
+`cloudflare/wrangler-action@v4`.
 
 ## 9. Non-goals (explicitly out of scope for v1)
 
 - Local or online multiplayer.
-- Level progression / multiple platform layouts / looping waves after a
-  full clear (one fixed layout, one playthrough per run, per the scoping
-  decision — matches `bomberman/`'s equivalent non-goal).
-- A "hurry up" / timer mechanic (the genre's original pace has none).
-- Any audio or art derived from or modeled on the real Bomb Jack's
-  actual assets (see §6.1, §6.2).
-- A name-entry screen of any kind, at any point (see §5.1 — this is the
-  central, deliberate change from `bomberman/` for this game).
+- Level progression, multiple platform layouts, or looping waves after a
+  full clear (one fixed layout, one playthrough per run).
+- A "hurry up" / timer mechanic — the game's pace is about careful
+  platforming, not racing a clock.
+- Any audio or art derived from or modeled on an existing game's actual
+  assets (see §6.1, §6.2) — everything here is original.
+- A name-entry screen of any kind, at any point (see §5.1).
 
 ## 10. Open implementation risks / things to validate during build
 
-- Touch joystick (horizontal-only) + jump-button responsiveness on real
-  phone/iPad Safari and Chrome — validated here via desktop browser
-  touch emulation and pointer-event logic review; real-device testing
-  isn't available in this environment.
-- The fixed platform layout needs a quick sanity check that every bomb
-  is actually reachable given Jack's fixed jump arc (jump height/airtime
-  vs. the vertical gap between staggered platforms) — tuned via
-  `engine/difficulty.ts`'s physics constants rather than exhaustively
-  playtested.
+- Touch joystick/jump-button responsiveness on real phone/iPad Safari
+  and Chrome — validated here via desktop browser touch emulation and
+  pointer-event logic review; real-device testing isn't available in
+  this environment.
+- The flap-glide tuning (§4.2) is calibrated against a specific assumed
+  tap rate (roughly 6-7 presses per second); a much slower or faster tap
+  rate than that will glide noticeably worse or better than the "two
+  bunny-heights across the full screen" target. This is expected — the
+  mechanic rewards genuinely rapid pressing — but the exact numbers are
+  approximate and meant to be re-tuned (see CONTRIBUTING.md) rather than
+  treated as exact.
+- The fixed platform layout needs the flight-only carrots (§4.3) to stay
+  genuinely unreachable by a single unassisted jump as the physics
+  constants are tuned — if `jumpVelocity`/`gravity` change, double-check
+  those carrots (and the tier-to-tier platform gaps generally) are still
+  reachable/unreachable as intended.
 - Service worker cache-versioning needs to be bumped on every asset
   change during development, or a stale cache will mask new builds —
   documented in CONTRIBUTING.md.
-- Balancing enemy patrol speed/Flyer sine-wave amplitude against Jack's
-  jump arc for actual played difficulty is approximate for v1.
+- Balancing robot patrol speed and drone sine-wave amplitude against the
+  bunny's jump/glide reach for actual played difficulty is approximate
+  for v1 and tunable via `src/engine/difficulty.ts`'s constants rather
+  than exhaustively playtested.

@@ -1,4 +1,4 @@
-name: Blast Jack — Deploy to Cloudflare Pages
+name: Carrot Hunter — Deploy to Cloudflare Pages
 
 # Gated on repo secrets being configured — see bombjack/README.md for
 # the full list. The deploy step is skipped (not failed) when
@@ -38,7 +38,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: bombjack
-          command: pages deploy dist --project-name=blast-jack
+          command: pages deploy dist --project-name=carrot-hunter
 
       - name: Skipped — Cloudflare secrets not configured
         if: ${{ secrets.CLOUDFLARE_API_TOKEN == '' || secrets.CLOUDFLARE_ACCOUNT_ID == '' }}

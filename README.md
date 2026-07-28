@@ -10,7 +10,7 @@ static site.
 |---|---|
 | [Pengo](./pengo/) | Push and crush ice blocks to defeat the Sno-Bees. Built for touch play on iPad, with keyboard support for development. |
 | [Bomb Boy](./bomberman/) | Place bombs, break walls, and blast every enemy before the clock runs out. An installable, offline-capable PWA for phone/iPad, portrait only, with a floating joystick and bomb button overlaid on the game canvas. |
-| [Blast Jack](./bombjack/) | Hop between platforms, collect every bomb, and dodge the patrol before they catch you. An installable, offline-capable PWA for phone/iPad, landscape only, with a floating joystick and jump button overlaid on the game canvas. |
+| [Carrot Hunter](./bombjack/) | Hop and glide between platforms as a fluffy bunny, collect every carrot, and dodge the cute evil robots before they catch you. An installable, offline-capable PWA for phone/iPad, portrait only, with a floating joystick and jump button overlaid on the game canvas. |
 
 Each game lives in its own top-level folder with everything it needs:
 

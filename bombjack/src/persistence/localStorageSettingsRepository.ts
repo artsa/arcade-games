@@ -1,6 +1,6 @@
 import type { Settings, SettingsRepository } from "./settingsRepository";
 
-const STORAGE_KEY = "blastjack.settings.v1";
+const STORAGE_KEY = "carrothunter.settings.v1";
 
 const DEFAULT_SETTINGS: Settings = { muted: false };
 
