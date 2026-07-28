@@ -1,0 +1,52 @@
+name: Carrot Hunter — Deploy to AWS (S3 + CloudFront)
+
+# Gated on repo secrets being configured — see bombjack/README.md for
+# the full list. Every deploy step below is skipped (not failed) when
+# AWS_ACCESS_KEY_ID is unset, so this workflow is safe to merge before
+# AWS is set up.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bombjack/**"
+      - ".github/workflows/bombjack-deploy-aws.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: bombjack
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: bombjack/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Configure AWS credentials
+        if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.S3_BUCKET != '' }}
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Sync dist/ to S3
+        if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.S3_BUCKET != '' }}
+        run: aws s3 sync dist/ "s3://${{ secrets.S3_BUCKET }}/" --delete
+
+      - name: Invalidate CloudFront cache
+        if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.CLOUDFRONT_DISTRIBUTION_ID != '' }}
+        run: aws cloudfront create-invalidation --distribution-id "${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}" --paths "/*"
+
+      - name: Skipped — AWS secrets not configured
+        if: ${{ secrets.AWS_ACCESS_KEY_ID == '' || secrets.S3_BUCKET == '' }}
+        run: echo "AWS_ACCESS_KEY_ID/S3_BUCKET not set — see bombjack/README.md. Skipping AWS deploy."

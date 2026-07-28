@@ -1,0 +1,64 @@
+name: Carrot Hunter — Deploy to Codeberg Pages
+
+# Free EU host (see DESIGN.md §8 for the survey of why Codeberg, not
+# some other European provider). Gated on CODEBERG_TOKEN being
+# configured — see bombjack/README.md. Without it, this job is skipped
+# (not failed); deploy manually instead by pushing dist/ to a `pages`
+# branch of a Codeberg repo yourself.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bombjack/**"
+      - ".github/workflows/bombjack-deploy-codeberg.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: bombjack
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        if: ${{ secrets.CODEBERG_TOKEN != '' }}
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: bombjack/package-lock.json
+
+      - run: npm ci
+        if: ${{ secrets.CODEBERG_TOKEN != '' }}
+
+      - run: npm run build
+        if: ${{ secrets.CODEBERG_TOKEN != '' }}
+
+      - name: Push dist/ to Codeberg pages branch
+        if: ${{ secrets.CODEBERG_TOKEN != '' }}
+        env:
+          CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
+          CODEBERG_REPO: ${{ secrets.CODEBERG_REPO }}
+        run: |
+          set -eu
+          if [ -z "${CODEBERG_REPO:-}" ]; then
+            echo "CODEBERG_REPO not set (expected owner/repo) — see bombjack/README.md."
+            exit 1
+          fi
+          rm -rf /tmp/codeberg-pages
+          mkdir -p /tmp/codeberg-pages
+          cp -r dist/. /tmp/codeberg-pages/
+          cd /tmp/codeberg-pages
+          git init -q
+          git checkout -q -b pages
+          git config user.name "bombjack-ci"
+          git config user.email "bombjack-ci@users.noreply.codeberg.org"
+          git add -A
+          git commit -q -m "Deploy Carrot Hunter $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -q "https://${CODEBERG_TOKEN}@codeberg.org/${CODEBERG_REPO}.git" pages --force
+
+      - name: Skipped — Codeberg token not configured
+        if: ${{ secrets.CODEBERG_TOKEN == '' }}
+        run: echo "CODEBERG_TOKEN not set — see bombjack/README.md. Skipping Codeberg deploy (push dist/ manually instead)."

@@ -1,0 +1,24 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "clips": {
+    "idle": {
+      "frames": [
+        0,
+        1,
+        2,
+        1
+      ],
+      "fps": 5
+    },
+    "gold": {
+      "frames": [
+        3,
+        4,
+        5,
+        4
+      ],
+      "fps": 5
+    }
+  }
+}

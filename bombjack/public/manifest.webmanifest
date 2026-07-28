@@ -1,0 +1,16 @@
+{
+  "name": "Carrot Hunter",
+  "short_name": "Carrot Hunter",
+  "description": "Hop between platforms, collect every carrot, and dodge the robots before they catch you.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#170f1e",
+  "theme_color": "#170f1e",
+  "icons": [
+    { "src": "sprites/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "sprites/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "sprites/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,56 @@
+name: Carrot Hunter — Deploy to GitHub Pages
+
+# Primary, always-on deploy target — needs only the built-in
+# GITHUB_TOKEN and the repo's Settings → Pages source set to
+# "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bombjack/**"
+      - ".github/workflows/bombjack-deploy-github-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: bombjack
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: bombjack/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: bombjack/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
