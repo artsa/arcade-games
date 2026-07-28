@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Blast Jack</title>
+
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="Blast Jack" />
+    <meta name="theme-color" content="#0c0f1a" />
+    <link rel="apple-touch-icon" href="./sprites/icon-180.png" />
+    <link rel="icon" type="image/png" href="./sprites/icon-192.png" />
+
+    <meta
+      name="description"
+      content="Blast Jack — a platform-hopping bomb-collecting arcade game for phone and iPad, landscape only."
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="screen">
+        <canvas id="stage"></canvas>
+
+        <button id="pause-button" class="icon-button floating" type="button" aria-label="Pause" hidden>II</button>
+
+        <div id="overlay-title" class="overlay">
+          <h1>BLAST JACK</h1>
+          <p>Hop between platforms, collect every bomb, and dodge the patrol before they catch you.</p>
+          <table class="score-table" id="title-scores"></table>
+          <p class="tap-hint" id="tap-to-play">Tap to Play</p>
+        </div>
+
+        <div id="overlay-pause" class="overlay" hidden>
+          <h2>Paused</h2>
+          <button class="btn" id="btn-resume" type="button">Resume</button>
+          <button class="btn secondary" id="btn-restart" type="button">Restart</button>
+          <button class="btn secondary" id="btn-mute" type="button">Mute: Off</button>
+          <button class="btn secondary" id="btn-quit" type="button">Quit to Title</button>
+        </div>
+
+        <div id="overlay-win" class="overlay" hidden>
+          <h1>Cleared!</h1>
+          <p id="win-score"></p>
+          <button class="btn" id="btn-win-continue" type="button">Continue</button>
+        </div>
+
+        <div id="overlay-lose" class="overlay" hidden>
+          <h1>Game Over</h1>
+          <p id="lose-score"></p>
+          <button class="btn" id="btn-lose-continue" type="button">Continue</button>
+        </div>
+
+        <div id="overlay-initials" class="overlay overlay-initials" hidden>
+          <h2>New High Score!</h2>
+          <div class="initials-slots" id="initials-slots">
+            <span class="initial-slot" data-index="0">_</span>
+            <span class="initial-slot" data-index="1">_</span>
+            <span class="initial-slot" data-index="2">_</span>
+          </div>
+          <div class="keyboard-wrap">
+            <div class="keyboard-grid" id="keyboard-grid"></div>
+            <img id="keyboard-cursor" class="keyboard-cursor" alt="" />
+          </div>
+          <p class="tap-hint">Move Jack onto a letter · Jump to pick it</p>
+        </div>
+
+        <div id="overlay-leaderboard" class="overlay" hidden>
+          <h2>High Scores</h2>
+          <table class="score-table" id="leaderboard-scores"></table>
+          <button class="btn" id="btn-leaderboard-continue" type="button">Back to Title</button>
+        </div>
+
+        <div id="home-screen-hint" class="home-screen-hint" hidden>
+          <span>Tip: use your browser's Share/Menu → Add to Home Screen for full-screen play.</span>
+          <button id="dismiss-home-hint" type="button" aria-label="Dismiss">&times;</button>
+        </div>
+
+        <div id="orientation-guard" class="orientation-guard" hidden>
+          <p>Rotate your device to landscape to play Blast Jack.</p>
+        </div>
+
+        <div id="controls">
+          <div class="joystick-base" id="joystick-base">
+            <div class="joystick-thumb" id="joystick-thumb"></div>
+          </div>
+          <button class="jump-button" id="jump-button" type="button">▲</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

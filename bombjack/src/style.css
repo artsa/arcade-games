@@ -1,0 +1,361 @@
+:root {
+  color-scheme: dark;
+  --ink: #eef3ff;
+  --ink-dim: #93a3c2;
+  --bg: #0b0e1a;
+  --panel: #161b2c;
+  --panel-line: #2b3350;
+  --accent: #ffd23f;
+  --accent-dim: #a98a2c;
+  --accent2: #4dd0ff;
+  --danger: #ff6b6b;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #000;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+body {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color: var(--ink);
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  background: #000;
+}
+
+/* The play field fills the entire viewport — same convention as bomberman/:
+   no HUD bar or control band reserves any space. The joystick, jump
+   button, and pause icon float as semi-transparent overlays directly on
+   top of the canvas instead (see DESIGN.md §2). */
+#screen {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#pause-button.floating {
+  position: absolute;
+  top: max(0.6rem, env(safe-area-inset-top));
+  right: max(0.6rem, env(safe-area-inset-right));
+  z-index: 5;
+  background: rgba(11, 14, 26, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(2px);
+}
+
+#pause-button[hidden] {
+  display: none;
+}
+
+/* Controls float over the lower part of the canvas rather than a
+   separate band beneath it, so the play field stays maximized. */
+#controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(3vh, env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6vw;
+  pointer-events: none;
+}
+
+#controls > * {
+  pointer-events: auto;
+}
+
+.joystick-base {
+  position: relative;
+  width: min(22vw, 26vh);
+  height: min(22vw, 26vh);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(50, 70, 110, 0.55), rgba(10, 14, 26, 0.45) 70%);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  touch-action: none;
+}
+
+.joystick-thumb {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 42%;
+  height: 42%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #bdeeff, var(--accent2) 65%);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.jump-button {
+  width: min(17vw, 20vh);
+  height: min(17vw, 20vh);
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.4);
+  background: radial-gradient(circle at 35% 30%, #ffe9a8, var(--accent-dim) 100%);
+  color: #241a02;
+  font-size: clamp(1.4rem, 6vw, 2.2rem);
+  font-weight: 700;
+  touch-action: none;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3), 0 4px 10px rgba(0, 0, 0, 0.4);
+  opacity: 0.9;
+}
+
+.jump-button:active {
+  transform: translateY(1px);
+}
+
+.icon-button {
+  flex: 0 0 auto;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.5rem;
+  color: var(--ink);
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  background: rgba(6, 7, 12, 0.94);
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+.overlay h1 {
+  font-size: clamp(1.6rem, 8vw, 2.4rem);
+  margin: 0;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+}
+
+.overlay h2 {
+  font-size: clamp(1.1rem, 5vw, 1.5rem);
+  margin: 0;
+  color: var(--ink);
+}
+
+.overlay p {
+  color: var(--ink-dim);
+  max-width: 34ch;
+  margin: 0;
+  line-height: 1.5;
+  font-size: clamp(0.75rem, 3vw, 0.95rem);
+}
+
+.overlay .tap-hint {
+  color: var(--accent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.btn {
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0.75rem 1.75rem;
+  border-radius: 0.5rem;
+  border: 2px solid var(--accent-dim);
+  background: var(--accent);
+  color: #241a02;
+  cursor: pointer;
+}
+
+.btn.secondary {
+  background: transparent;
+  border-color: var(--panel-line);
+  color: var(--ink);
+}
+
+.score-table {
+  width: 100%;
+  max-width: 22rem;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.score-table td {
+  padding: 0.3rem 0.6rem;
+  border-bottom: 1px solid var(--panel-line);
+}
+
+.score-table td:first-child {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.score-table td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+/* -------------------------------------------------- initials entry --- */
+/* No separate name-entry screen exists anywhere in this app (see
+   DESIGN.md §5) — this overlay, reachable only after a run ends with a
+   leaderboard-qualifying score, is the sole way initials are ever
+   collected. Instead of cycling letters with up/down, the player steers
+   the Jack sprite itself (img#keyboard-cursor) around an on-screen 8-bit
+   letter grid and "jumps" on a tile to pick it, so the same platforming
+   controls carry over into this screen. */
+
+.overlay-initials {
+  gap: 0.75rem;
+}
+
+.initials-slots {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.initial-slot {
+  width: 2rem;
+  height: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  border: 2px solid var(--accent-dim);
+  border-radius: 0.3rem;
+  background: var(--panel);
+  color: var(--accent);
+}
+
+.keyboard-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.keyboard-grid {
+  display: grid;
+  grid-template-columns: repeat(9, var(--kb-cell, 34px));
+  grid-auto-rows: var(--kb-cell, 34px);
+  gap: 4px;
+  background: var(--panel);
+  border: 2px solid var(--panel-line);
+  border-radius: 0.5rem;
+  padding: 6px;
+}
+
+.keyboard-cell {
+  width: var(--kb-cell, 34px);
+  height: var(--kb-cell, 34px);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border-radius: 0.2rem;
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.keyboard-cursor {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: var(--kb-cell, 34px);
+  height: var(--kb-cell, 34px);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  transition: transform 0.09s steps(3);
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px rgba(255, 210, 63, 0.8));
+}
+
+.home-screen-hint {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  z-index: 11;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.home-screen-hint[hidden] {
+  display: none;
+}
+
+.home-screen-hint button {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--ink);
+  font-size: 1rem;
+  padding: 0.1rem 0.4rem;
+}
+
+.orientation-guard {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  text-align: center;
+}
+
+.orientation-guard[hidden] {
+  display: none;
+}
+
+.orientation-guard p {
+  color: var(--ink);
+  font-size: 1.1rem;
+  max-width: 24ch;
+}

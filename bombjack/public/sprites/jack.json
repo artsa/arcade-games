@@ -1,0 +1,64 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "clips": {
+    "idle-right": {
+      "frames": [
+        0
+      ],
+      "fps": 1
+    },
+    "walk-right": {
+      "frames": [
+        0,
+        1,
+        0,
+        2
+      ],
+      "fps": 7
+    },
+    "jump-right": {
+      "frames": [
+        3
+      ],
+      "fps": 1
+    },
+    "idle-left": {
+      "frames": [
+        4
+      ],
+      "fps": 1
+    },
+    "walk-left": {
+      "frames": [
+        4,
+        5,
+        4,
+        6
+      ],
+      "fps": 7
+    },
+    "jump-left": {
+      "frames": [
+        7
+      ],
+      "fps": 1
+    },
+    "dying": {
+      "frames": [
+        8,
+        9,
+        8,
+        9
+      ],
+      "fps": 6
+    },
+    "win-pose": {
+      "frames": [
+        10,
+        11
+      ],
+      "fps": 3
+    }
+  }
+}
